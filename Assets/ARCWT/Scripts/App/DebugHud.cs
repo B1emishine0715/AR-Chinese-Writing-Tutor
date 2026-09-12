@@ -49,11 +49,21 @@ namespace ARCWT.App
 
             EnsureStyles();
 
-            var rect = new Rect(10f, 10f, 470f, 280f);
+            var rect = new Rect(10f, 10f, 470f, PcDevelopmentMode.EditorXrRequested ? 320f : 285f);
             GUI.Box(rect, GUIContent.none);
             GUILayout.BeginArea(new Rect(rect.x + 10f, rect.y + 8f, rect.width - 20f, rect.height - 16f));
 
             Line($"mode           : {PcDevelopmentMode.Current}");
+
+            // Only meaningful once Editor XR has been requested; keep it to two compact lines.
+            if (PcDevelopmentMode.EditorXrRequested)
+            {
+                var xr = PcDevelopmentMode.XrStatus;
+                Line($"XR loader      : {xr.LoaderLabel}");
+                Line($"XR display     : {xr.DisplayLabel}" +
+                     (string.IsNullOrEmpty(xr.LoadedDeviceName) ? string.Empty : $"   ({xr.LoadedDeviceName})"));
+            }
+
             Line($"input source   : {(mouseInput != null ? mouseInput.SourceName : "(none)")}");
             Line(paper != null
                 ? $"paper          : {paper.WidthMeters:F3} m x {paper.HeightMeters:F3} m"

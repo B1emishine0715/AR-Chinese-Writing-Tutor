@@ -102,6 +102,11 @@ namespace ARCWT.Teaching
 
         void Update()
         {
+            // Self-heal if Awake never ran. That happens in the editor with "Enter Play Mode
+            // Options: Disable Scene Reload", which otherwise leaves the lesson with no
+            // character loaded at all.
+            if (character == null && !string.IsNullOrEmpty(glyph)) LoadCharacter(glyph);
+
             float dt = Time.deltaTime;
             phaseClock += dt;
 
