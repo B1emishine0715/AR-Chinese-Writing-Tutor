@@ -1,0 +1,17 @@
+{
+    "name": "ARCWT.App",
+    "rootNamespace": "ARCWT.App",
+    "references": [
+        "ARCWT.Teaching",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

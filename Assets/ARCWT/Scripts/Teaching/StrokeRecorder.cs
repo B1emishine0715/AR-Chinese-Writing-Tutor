@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ARCWT.Teaching
+{
+    /// <summary>
+    /// Turns pointer events from an <see cref="IWritingInputSource"/> into an ordered
+    /// trajectory in NORMALIZED PAPER coordinates.
+    ///
+    /// Contains no knowledge of mice, headsets, cameras or XR of any kind.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class StrokeRecorder : MonoBehaviour
+    {
+        [Tooltip("Component implementing IWritingInputSource.")]
+        [SerializeField] MonoBehaviour inputSourceBehaviour;
+
+        [Tooltip("Minimum spacing between recorded points, in normalized paper units.")]
+        [SerializeField] float minPointSpacingNormalized = 0.004f;
+
+        [SerializeField] int maxPoints = 4096;
+
+        readonly List<Vector2> points = new List<Vector2>();
+        IWritingInputSource source;
+        bool subscribed;
+
+        public IReadOnlyList<Vector2> Points => points;
+        public int PointCount => points.Count;
+        public bool IsRecording { get; private set; }
+
+        public IWritingInputSource Source
+        {
+            get
+            {
+                if (source == null) source = inputSourceBehaviour as IWritingInputSource;
+                return source;
+            }
+        }
+
+        public event Action StrokeBegan;
+        public event Action<Vector2> PointAdded;
+        public event Action<IReadOnlyList<Vector2>> StrokeCompleted;
+        public event Action Cleared;
+
+        /// <summary>Assign the input source at runtime (used by alternative front-ends and tests).</summary>
+        public void SetInputSource(IWritingInputSource newSource)
+        {
+            Unsubscribe();
+            source = newSource;
+            inputSourceBehaviour = newSource as MonoBehaviour;
+            if (isActiveAndEnabled) Subscribe();
+        }
+
+        void OnEnable() => Subscribe();
+        void OnDisable() => Unsubscribe();
+
+        void Subscribe()
+        {
+            if (subscribed) return;
+            var s = Source;
+            if (s == null)
+            {
+                Debug.LogError($"{nameof(StrokeRecorder)} has no {nameof(IWritingInputSource)} assigned.", this);
+                return;
+            }
+            s.PointerDown += OnPointerDown;
+            s.PointerMoved += OnPointerMoved;
+            s.PointerUp += OnPointerUp;
+            subscribed = true;
+        }
+
+        void Unsubscribe()
+        {
+            if (!subscribed || source == null) { subscribed = false; return; }
+            source.PointerDown -= OnPointerDown;
+            source.PointerMoved -= OnPointerMoved;
+            source.PointerUp -= OnPointerUp;
+            subscribed = false;
+        }
+
+        void OnPointerDown(Vector2 normalized)
+        {
+            points.Clear();
+            IsRecording = true;
+            points.Add(normalized);
+            StrokeBegan?.Invoke();
+            PointAdded?.Invoke(normalized);
+        }
+
+        void OnPointerMoved(Vector2 normalized)
+        {
+            if (!IsRecording) return;
+            if (points.Count >= maxPoints) return;
+            if (points.Count > 0 &&
+                Vector2.Distance(points[points.Count - 1], normalized) < minPointSpacingNormalized)
+                return;
+
+            points.Add(normalized);
+            PointAdded?.Invoke(normalized);
+        }
+
+        void OnPointerUp()
+        {
+            if (!IsRecording) return;
+            IsRecording = false;
+            StrokeCompleted?.Invoke(points);
+        }
+
+        public void Clear()
+        {
+            points.Clear();
+            IsRecording = false;
+            Cleared?.Invoke();
+        }
+
+        /// <summary>Feed a complete trajectory directly, bypassing hardware.</summary>
+        public void SubmitTrajectory(IReadOnlyList<Vector2> normalizedPoints)
+        {
+            points.Clear();
+            if (normalizedPoints != null) points.AddRange(normalizedPoints);
+            IsRecording = false;
+            StrokeCompleted?.Invoke(points);
+        }
+    }
+}
