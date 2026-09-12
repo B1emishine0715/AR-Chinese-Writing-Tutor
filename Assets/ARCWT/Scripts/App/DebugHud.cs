@@ -5,9 +5,11 @@ using UnityEngine.InputSystem;
 namespace ARCWT.App
 {
     /// <summary>
-    /// Minimal development HUD plus the retry/restart hotkeys. Deliberately unstyled IMGUI.
+    /// Minimal development HUD plus the PC development hotkeys. Deliberately unstyled IMGUI -
+    /// this is a course prototype instrument panel, not product UI.
     ///
-    /// Keys:  R = retry current stroke   T = restart character   N = skip stroke (dev only)
+    /// Keys:  1-5 select character   R retry phase   T restart character
+    ///        N skip phase (debug)   F1 toggle HUD
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DebugHud : MonoBehaviour
@@ -21,67 +23,116 @@ namespace ARCWT.App
         [SerializeField] int fontSize = 13;
 
         GUIStyle style;
+        GUIStyle bigStyle;
 
         void Update()
         {
             var keyboard = Keyboard.current;
             if (keyboard == null || controller == null) return;
 
-            if (keyboard.rKey.wasPressedThisFrame) controller.RetryStroke();
-            if (keyboard.tKey.wasPressedThisFrame) controller.RestartCharacter();
-            if (keyboard.nKey.wasPressedThisFrame) controller.SkipStroke();
             if (keyboard.f1Key.wasPressedThisFrame) showHud = !showHud;
+            if (keyboard.rKey.wasPressedThisFrame) controller.RetryPhase();
+            if (keyboard.tKey.wasPressedThisFrame) controller.RestartCharacter();
+            if (keyboard.nKey.wasPressedThisFrame) controller.SkipPhase();
+
+            // 1-5 pick a character from the library, in teaching order.
+            if (keyboard.digit1Key.wasPressedThisFrame) controller.SelectCharacterAt(0);
+            if (keyboard.digit2Key.wasPressedThisFrame) controller.SelectCharacterAt(1);
+            if (keyboard.digit3Key.wasPressedThisFrame) controller.SelectCharacterAt(2);
+            if (keyboard.digit4Key.wasPressedThisFrame) controller.SelectCharacterAt(3);
+            if (keyboard.digit5Key.wasPressedThisFrame) controller.SelectCharacterAt(4);
         }
 
         void OnGUI()
         {
             if (!showHud) return;
 
-            style ??= new GUIStyle(GUI.skin.label)
-            {
-                fontSize = fontSize,
-                richText = false,
-                wordWrap = false
-            };
-            style.normal.textColor = Color.white;
+            EnsureStyles();
 
-            const float width = 430f;
-            var rect = new Rect(10f, 10f, width, 250f);
+            var rect = new Rect(10f, 10f, 470f, 280f);
             GUI.Box(rect, GUIContent.none);
             GUILayout.BeginArea(new Rect(rect.x + 10f, rect.y + 8f, rect.width - 20f, rect.height - 16f));
 
             Line($"mode           : {PcDevelopmentMode.Current}");
             Line($"input source   : {(mouseInput != null ? mouseInput.SourceName : "(none)")}");
-
-            if (paper != null)
-                Line($"paper          : {paper.WidthMeters:F3} m x {paper.HeightMeters:F3} m");
-            else
-                Line("paper          : (none)");
+            Line(paper != null
+                ? $"paper          : {paper.WidthMeters:F3} m x {paper.HeightMeters:F3} m"
+                : "paper          : (none)");
 
             if (controller != null)
             {
                 var character = controller.Character;
-                Line($"character      : {(character != null ? character.Glyph : "(none)")}" +
-                     (character != null ? $"  ({character.Pinyin})" : string.Empty));
-                Line($"stroke         : {controller.CurrentStrokeIndex + 1} / {controller.StrokeCount}" +
-                     (controller.CurrentStroke != null ? $"  {controller.CurrentStroke.Name}" : string.Empty));
-                Line($"state          : {controller.State}");
+                if (character != null)
+                {
+                    Line($"character      : {character.Glyph}");
+                    Line($"pinyin         : {character.Pinyin}");
+                    Line($"meaning        : {character.Meaning}");
+                    Line($"stroke         : {controller.CurrentStrokeIndex + 1} / {controller.StrokeCount}" +
+                         (controller.CurrentStroke != null ? $"   {controller.CurrentStroke.Name}" : string.Empty));
+                }
+                else Line("character      : (none)");
+
+                Line($"phase          : {controller.Phase.ToString().ToUpperInvariant()}" +
+                     (controller.Phase == TeachingPhase.Watch
+                         ? $"   {controller.WatchProgress01 * 100f:F0}%"
+                         : $"   attempts {controller.AttemptsThisPhase}"));
             }
 
-            if (mouseInput != null)
-                Line(mouseInput.HasValidPoint
-                    ? $"mouse (norm)   : ({mouseInput.NormalizedPoint.x:F3}, {mouseInput.NormalizedPoint.y:F3})"
-                    : "mouse (norm)   : off paper");
+            Line(mouseInput != null && mouseInput.HasValidPoint
+                ? $"mouse (norm)   : ({mouseInput.NormalizedPoint.x:F3}, {mouseInput.NormalizedPoint.y:F3})"
+                : "mouse (norm)   : off paper");
 
             Line($"recorded points: {(recorder != null ? recorder.PointCount : 0)}" +
-                 (recorder != null && recorder.IsRecording ? "  (recording)" : string.Empty));
+                 (recorder != null && recorder.IsRecording ? "   (recording)" : string.Empty));
 
             if (controller != null)
+            {
                 Line($"last result    : {controller.LastResult}");
+                if (controller.LastOutcome == AttemptOutcome.Failed &&
+                    controller.LastResult.HasValue)
+                    Line($"reason         : {controller.LastResult.FailureReason}");
+            }
 
-            Line("keys           : R retry   T restart   N skip   F1 hide");
+            Line("keys           : 1-5 character   R retry   T restart   N skip   F1 hide");
 
             GUILayout.EndArea();
+
+            if (controller != null && controller.IsComplete) DrawCompletionPanel();
+        }
+
+        void DrawCompletionPanel()
+        {
+            var character = controller.Character;
+            if (character == null) return;
+
+            const float w = 300f;
+            const float h = 170f;
+            var rect = new Rect((Screen.width - w) * 0.5f, 60f, w, h);
+            GUI.Box(rect, GUIContent.none);
+            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 12f, rect.width - 32f, rect.height - 24f));
+
+            GUILayout.Label("Character Complete!", bigStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label($"{character.Glyph}   {character.Pinyin}   {character.Meaning}", bigStyle);
+            GUILayout.Space(10f);
+            GUILayout.Label("Press T to practice again", style);
+            GUILayout.Label("Press 1-5 to choose another character", style);
+
+            GUILayout.EndArea();
+        }
+
+        void EnsureStyles()
+        {
+            if (style == null)
+            {
+                style = new GUIStyle(GUI.skin.label) { fontSize = fontSize, wordWrap = false };
+                style.normal.textColor = Color.white;
+            }
+            if (bigStyle == null)
+            {
+                bigStyle = new GUIStyle(GUI.skin.label) { fontSize = fontSize + 5, wordWrap = false };
+                bigStyle.normal.textColor = Color.white;
+            }
         }
 
         void Line(string text) => GUILayout.Label(text, style);

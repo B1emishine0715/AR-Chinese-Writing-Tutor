@@ -4,21 +4,20 @@ using UnityEngine;
 
 namespace ARCWT.Teaching
 {
-    public enum TeachingState
-    {
-        Idle,
-        AwaitingStroke,
-        StrokePassed,
-        StrokeFailed,
-        CharacterComplete
-    }
-
     /// <summary>
-    /// The teaching state machine: which character, which stroke, what happened last.
+    /// The teaching state machine: which character, which stroke, which phase, what happened
+    /// on the last attempt.
     ///
     /// Knows about paper coordinates and character data. Knows nothing about mice, headsets,
     /// cameras, OVR or XR - stroke trajectories arrive through <see cref="SubmitStroke"/> in
-    /// normalized paper coordinates, whatever produced them.
+    /// normalized paper coordinates, whatever produced them, and renderers read state back
+    /// through <see cref="Changed"/>.
+    ///
+    /// Per stroke:  Watch -> Trace -> Write.
+    ///   Watch  : input ignored, demo animates, auto-advances after WatchDuration.
+    ///   Trace  : pass -> Write (same stroke).      fail -> stay in Trace.
+    ///   Write  : pass -> stroke complete, next stroke starts at Watch.  fail -> stay in Write.
+    ///   Passing Write on the last stroke -> Complete.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TeachingController : MonoBehaviour
@@ -26,31 +25,54 @@ namespace ARCWT.Teaching
         [SerializeField] CharacterPlacement placement;
         [SerializeField] StrokeRecorder recorder;
 
-        [Tooltip("Glyph to teach. Only 永 exists in the built-in library for this milestone.")]
+        [Tooltip("Glyph to teach at startup. Must exist in the character library.")]
         [SerializeField] string glyph = BuiltInCharacterLibrary.Yong;
 
         [SerializeField] StrokeTolerances tolerances = new StrokeTolerances();
 
-        [Tooltip("Advance to the next stroke automatically once one passes.")]
-        [SerializeField] bool autoAdvanceOnPass = true;
+        [Header("Phase timing (seconds)")]
+        [Tooltip("How long the Watch demonstration runs before handing over to Trace.")]
+        [SerializeField] float watchSecondsPerStroke = 1.6f;
+
+        [Tooltip("How long the learner's ink stays on screen as pass/fail feedback.")]
+        [SerializeField] float feedbackHoldSeconds = 0.6f;
 
         readonly ICharacterLibrary library = new BuiltInCharacterLibrary();
-
-        CharacterDefinition character;
         readonly List<Vector2> lastAttemptPaper = new List<Vector2>();
         readonly List<Vector2> lastAttemptCharacter = new List<Vector2>();
 
+        CharacterDefinition character;
+        float phaseClock;
+        float inkHoldTimer;
+
         public CharacterPlacement Placement => placement;
         public StrokeRecorder Recorder => recorder;
+        public ICharacterLibrary Library => library;
         public CharacterDefinition Character => character;
         public string Glyph => glyph;
-        public int CurrentStrokeIndex { get; private set; }
-        public TeachingState State { get; private set; } = TeachingState.Idle;
-        public StrokeEvaluationResult LastResult { get; private set; }
         public StrokeTolerances Tolerances => tolerances;
 
+        public int CurrentStrokeIndex { get; private set; }
+        public TeachingPhase Phase { get; private set; } = TeachingPhase.Watch;
+        public AttemptOutcome LastOutcome { get; private set; } = AttemptOutcome.None;
+        public StrokeEvaluationResult LastResult { get; private set; }
+
+        /// <summary>Attempts made since entering the current phase.</summary>
+        public int AttemptsThisPhase { get; private set; }
+
         public int StrokeCount => character?.StrokeCount ?? 0;
-        public bool IsComplete => State == TeachingState.CharacterComplete;
+        public bool IsComplete => Phase == TeachingPhase.Complete;
+
+        /// <summary>Strokes already finished, i.e. drawn in the subdued completed style.</summary>
+        public int CompletedStrokeCount =>
+            Phase == TeachingPhase.Complete ? StrokeCount : CurrentStrokeIndex;
+
+        public float WatchDuration => watchSecondsPerStroke;
+
+        /// <summary>0..1 progress through the Watch demonstration, for the guide animation.</summary>
+        public float WatchProgress01 => watchSecondsPerStroke <= 0f
+            ? 1f
+            : Mathf.Clamp01(phaseClock / watchSecondsPerStroke);
 
         public StrokeDefinition CurrentStroke =>
             character != null && CurrentStrokeIndex >= 0 && CurrentStrokeIndex < character.StrokeCount
@@ -66,10 +88,7 @@ namespace ARCWT.Teaching
         /// <summary>Raised whenever visible state changes, so renderers and the HUD can refresh.</summary>
         public event Action<TeachingController> Changed;
 
-        void Awake()
-        {
-            LoadCharacter(glyph);
-        }
+        void Awake() => LoadCharacter(glyph);
 
         void OnEnable()
         {
@@ -81,28 +100,112 @@ namespace ARCWT.Teaching
             if (recorder != null) recorder.StrokeCompleted -= OnStrokeCompleted;
         }
 
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            phaseClock += dt;
+
+            if (inkHoldTimer > 0f)
+            {
+                inkHoldTimer -= dt;
+                if (inkHoldTimer <= 0f)
+                {
+                    ClearAttemptInk();
+                    Changed?.Invoke(this);
+                }
+            }
+
+            // Watch hands over to Trace on its own; no button press required.
+            if (Phase == TeachingPhase.Watch && character != null &&
+                phaseClock >= watchSecondsPerStroke)
+                EnterTrace();
+        }
+
+        // ---- character selection -----------------------------------------------------------
+
+        /// <summary>
+        /// Load a character and restart the lesson from stroke 1 / Watch. Cancels any in-flight
+        /// recording and clears temporary ink.
+        /// </summary>
         public bool LoadCharacter(string newGlyph)
         {
             if (!library.TryGet(newGlyph, out var loaded))
             {
-                Debug.LogError($"Character '{newGlyph}' is not in the built-in library.", this);
-                character = null;
-                State = TeachingState.Idle;
-                Changed?.Invoke(this);
+                Debug.LogError($"Character '{newGlyph}' is not in the character library.", this);
                 return false;
             }
 
             glyph = newGlyph;
             character = loaded;
             CurrentStrokeIndex = 0;
-            LastResult = default;
-            lastAttemptPaper.Clear();
-            lastAttemptCharacter.Clear();
-            State = TeachingState.AwaitingStroke;
-            recorder?.Clear();
-            Changed?.Invoke(this);
+            inkHoldTimer = 0f;
+            ClearAttemptInk();
+            ClearFeedback();
+            EnterWatch();
             return true;
         }
+
+        /// <summary>Zero-based selection for the 1-5 development keys.</summary>
+        public bool SelectCharacterAt(int index) =>
+            library.TryGetAt(index, out var found) && LoadCharacter(found.Glyph);
+
+        public void RestartCharacter() => LoadCharacter(glyph);
+
+        // ---- explicit phase transitions ----------------------------------------------------
+
+        // Phase entry deliberately does NOT clear LastResult / LastOutcome: the attempt that
+        // triggered the transition is the feedback the learner just earned, so it stays
+        // readable until the next attempt, an explicit retry, or a character change.
+        void EnterWatch()
+        {
+            Phase = TeachingPhase.Watch;
+            phaseClock = 0f;
+            AttemptsThisPhase = 0;
+            Changed?.Invoke(this);
+        }
+
+        void EnterTrace()
+        {
+            Phase = TeachingPhase.Trace;
+            phaseClock = 0f;
+            AttemptsThisPhase = 0;
+            if (inkHoldTimer <= 0f) ClearAttemptInk();
+            Changed?.Invoke(this);
+        }
+
+        void EnterWrite()
+        {
+            Phase = TeachingPhase.Write;
+            phaseClock = 0f;
+            AttemptsThisPhase = 0;
+            // LastResult/LastOutcome are kept so the Trace success stays visible briefly.
+            Changed?.Invoke(this);
+        }
+
+        /// <summary>The current stroke passed Write: keep it, then move on.</summary>
+        void CompleteStroke()
+        {
+            if (character == null) return;
+
+            if (CurrentStrokeIndex + 1 >= character.StrokeCount)
+            {
+                CompleteCharacter();
+                return;
+            }
+
+            CurrentStrokeIndex++;
+            EnterWatch();
+        }
+
+        void CompleteCharacter()
+        {
+            Phase = TeachingPhase.Complete;
+            phaseClock = 0f;
+            AttemptsThisPhase = 0;
+            Changed?.Invoke(this);
+        }
+
+        // ---- attempts ----------------------------------------------------------------------
 
         void OnStrokeCompleted(IReadOnlyList<Vector2> paperNormalizedPoints) =>
             SubmitStroke(paperNormalizedPoints);
@@ -111,11 +214,18 @@ namespace ARCWT.Teaching
         /// Evaluate one completed attempt. Input is in normalized paper coordinates; it is
         /// converted into character-box space so tolerances stay uniform regardless of the
         /// paper's aspect ratio.
+        ///
+        /// Attempts made during Watch or after Complete are ignored, not evaluated.
         /// </summary>
         public StrokeEvaluationResult SubmitStroke(IReadOnlyList<Vector2> paperNormalizedPoints)
         {
-            if (character == null || State == TeachingState.CharacterComplete)
+            if (character == null) return LastResult;
+            if (Phase != TeachingPhase.Trace && Phase != TeachingPhase.Write)
+            {
+                // Watch / Complete: drawing must not affect evaluation or progression.
+                ClearAttemptInk();
                 return LastResult;
+            }
 
             var stroke = CurrentStroke;
             if (stroke == null) return LastResult;
@@ -133,55 +243,75 @@ namespace ARCWT.Teaching
                     lastAttemptCharacter.AddRange(paperNormalizedPoints);
             }
 
-            LastResult = StrokeEvaluator.Evaluate(stroke.Points, lastAttemptCharacter, tolerances);
+            // Hold the verdict in a local: the transitions below may reset published state,
+            // and the caller must always get the result of the attempt it just submitted.
+            var result = StrokeEvaluator.Evaluate(stroke.Points, lastAttemptCharacter, tolerances);
+            LastResult = result;
+            AttemptsThisPhase++;
+            inkHoldTimer = feedbackHoldSeconds;
 
-            if (LastResult.Passed)
+            if (result.Passed)
             {
-                State = TeachingState.StrokePassed;
-                if (autoAdvanceOnPass) AdvanceStroke();
-                else Changed?.Invoke(this);
+                LastOutcome = AttemptOutcome.Passed;
+                if (Phase == TeachingPhase.Trace) EnterWrite();
+                else CompleteStroke();
             }
             else
             {
-                State = TeachingState.StrokeFailed;
+                LastOutcome = AttemptOutcome.Failed;
                 Changed?.Invoke(this);
             }
 
-            return LastResult;
+            return result;
         }
 
-        public void AdvanceStroke()
+        // ---- development controls ----------------------------------------------------------
+
+        /// <summary>Clear the attempt and stay in the current phase (Watch restarts its demo).</summary>
+        public void RetryPhase()
         {
             if (character == null) return;
-            if (CurrentStrokeIndex + 1 >= character.StrokeCount)
+            inkHoldTimer = 0f;
+            ClearAttemptInk();
+            ClearFeedback();
+
+            switch (Phase)
             {
-                CurrentStrokeIndex = character.StrokeCount - 1;
-                State = TeachingState.CharacterComplete;
+                case TeachingPhase.Watch: EnterWatch(); break;
+                case TeachingPhase.Trace: EnterTrace(); break;
+                case TeachingPhase.Write: EnterWrite(); break;
+                default: Changed?.Invoke(this); break;
             }
-            else
-            {
-                CurrentStrokeIndex++;
-                State = TeachingState.AwaitingStroke;
-            }
-            recorder?.Clear();
-            Changed?.Invoke(this);
         }
 
-        /// <summary>Clear the failed attempt and wait for the same stroke again.</summary>
-        public void RetryStroke()
+        /// <summary>Development skip: Watch -> Trace -> Write -> stroke complete.</summary>
+        public void SkipPhase()
         {
             if (character == null) return;
+            inkHoldTimer = 0f;
+            ClearAttemptInk();
+
+            switch (Phase)
+            {
+                case TeachingPhase.Watch: EnterTrace(); break;
+                case TeachingPhase.Trace: EnterWrite(); break;
+                case TeachingPhase.Write: CompleteStroke(); break;
+            }
+        }
+
+        /// <summary>Forget the previous verdict (new character, or an explicit retry).</summary>
+        void ClearFeedback()
+        {
+            LastResult = default;
+            LastOutcome = AttemptOutcome.None;
+        }
+
+        void ClearAttemptInk()
+        {
             lastAttemptPaper.Clear();
             lastAttemptCharacter.Clear();
-            LastResult = default;
-            State = TeachingState.AwaitingStroke;
-            recorder?.Clear();
-            Changed?.Invoke(this);
+            // Never yank the line out from under a stroke the learner is still drawing.
+            if (recorder != null && !recorder.IsRecording) recorder.Clear();
         }
-
-        public void RestartCharacter() => LoadCharacter(glyph);
-
-        /// <summary>Development convenience: move on without passing.</summary>
-        public void SkipStroke() => AdvanceStroke();
     }
 }

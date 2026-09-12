@@ -40,10 +40,16 @@ namespace ARCWT.App
         [SerializeField] Color endColor = new Color(1f, 0.40f, 0.25f, 1f);
         [SerializeField] Color runnerColor = new Color(1f, 1f, 1f, 0.95f);
 
-        [Header("Animation (play mode only)")]
-        [SerializeField] bool animateCurrentStroke = true;
-        [SerializeField] float animationSeconds = 1.4f;
-        [SerializeField] float animationPauseSeconds = 0.35f;
+        [Header("Phase presentation")]
+        [Tooltip("Alpha applied to the target stroke during Write, where guidance is reduced.")]
+        [Range(0f, 1f)]
+        [SerializeField] float writeGuideAlpha = 0.14f;
+
+        [Tooltip("Keep start/end dots during Write so the task stays understandable.")]
+        [SerializeField] bool showMarkersInWrite = true;
+
+        [Tooltip("Animate the current stroke during Watch. Timing comes from TeachingController.")]
+        [SerializeField] bool animateWatchStroke = true;
 
         readonly ICharacterLibrary library = new BuiltInCharacterLibrary();
         readonly List<LineRenderer> strokeLines = new List<LineRenderer>();
@@ -54,9 +60,7 @@ namespace ARCWT.App
         Material lineMaterial;
         CharacterDefinition character;
         PaperSurface subscribedPaper;
-        float animationClock;
         bool rebuildRequested = true;
-        int lastStrokeIndex = -1;
 
         CharacterDefinition Character
         {
@@ -70,6 +74,18 @@ namespace ARCWT.App
 
         int CurrentStrokeIndex => controller != null ? controller.CurrentStrokeIndex : 0;
         bool CharacterComplete => controller != null && controller.IsComplete;
+
+        /// <summary>
+        /// The phase to present. Without a controller (edit-mode preview) the whole glyph is
+        /// shown as if tracing, so the Inspector stays useful.
+        /// </summary>
+        TeachingPhase Phase => controller != null ? controller.Phase : TeachingPhase.Trace;
+
+        int CompletedStrokeCount =>
+            controller != null ? controller.CompletedStrokeCount : 0;
+
+        bool WatchRunning => Application.isPlaying && animateWatchStroke &&
+                             controller != null && Phase == TeachingPhase.Watch;
 
         void OnEnable()
         {
@@ -108,15 +124,7 @@ namespace ARCWT.App
 
         void OnPaperChanged(PaperSurface _) => rebuildRequested = true;
 
-        void OnTeachingChanged(TeachingController _)
-        {
-            if (lastStrokeIndex != CurrentStrokeIndex)
-            {
-                lastStrokeIndex = CurrentStrokeIndex;
-                animationClock = 0f;
-            }
-            rebuildRequested = true;
-        }
+        void OnTeachingChanged(TeachingController _) => rebuildRequested = true;
 
         void Update()
         {
@@ -133,7 +141,9 @@ namespace ARCWT.App
                 Rebuild();
             }
 
-            if (Application.isPlaying && animateCurrentStroke) UpdateAnimation();
+            // Only Watch animates, and it is driven by the controller's phase clock so the
+            // demonstration and the state machine can never drift apart.
+            if (WatchRunning) UpdateWatchAnimation();
         }
 
         // ---- construction ------------------------------------------------------------------
@@ -234,6 +244,8 @@ namespace ARCWT.App
 
             int current = Mathf.Clamp(CurrentStrokeIndex, 0, Mathf.Max(0, glyph.StrokeCount - 1));
             bool complete = CharacterComplete;
+            int completedCount = complete ? glyph.StrokeCount : CompletedStrokeCount;
+            var phase = Phase;
 
             for (int i = 0; i < glyph.StrokeCount; i++)
             {
@@ -241,20 +253,40 @@ namespace ARCWT.App
                 line.gameObject.SetActive(true);
                 line.widthMultiplier = strokeWidth;
 
-                bool isCurrent = !complete && i == current;
-                bool isCompleted = complete || i < current;
+                bool isCompleted = i < completedCount;
+                bool isCurrent = !complete && !isCompleted && i == current;
 
-                Color color = isCurrent ? currentColor : isCompleted ? completedColor : upcomingColor;
-                if (!isCurrent && !isCompleted && !showUpcomingStrokes) color.a = 0f;
+                Color color;
+                if (isCompleted) color = completedColor;
+                else if (isCurrent) color = CurrentStrokeColor(phase);
+                else
+                {
+                    color = upcomingColor;
+                    if (!showUpcomingStrokes) color.a = 0f;
+                }
 
                 line.startColor = color;
                 line.endColor = color;
-                SetPositions(line, smoothedStrokes[i], paper, 1f);
+
+                // Watch starts from nothing and reveals; every other phase shows the full path.
+                float fraction = isCurrent && WatchRunning ? controller.WatchProgress01 : 1f;
+                SetPositions(line, smoothedStrokes[i], paper, fraction);
             }
 
             EnsureMarkers(markerWidth);
             UpdateMarkers(paper, current, complete, markerWidth);
-            animationClock = 0f;
+        }
+
+        /// <summary>
+        /// Watch and Trace show the target strongly; Write fades it right down so the learner
+        /// reproduces the stroke rather than following a line.
+        /// </summary>
+        Color CurrentStrokeColor(TeachingPhase phase)
+        {
+            if (phase != TeachingPhase.Write) return currentColor;
+            var faded = currentColor;
+            faded.a *= writeGuideAlpha;
+            return faded;
         }
 
         void EnsureMarkers(float markerWidth)
@@ -272,12 +304,19 @@ namespace ARCWT.App
 
         void UpdateMarkers(PaperSurface paper, int current, bool complete, float markerWidth)
         {
-            bool show = !complete && current >= 0 && current < smoothedStrokes.Count;
-            startMarker.gameObject.SetActive(show);
-            endMarker.gameObject.SetActive(show);
-            arrowMarker.gameObject.SetActive(show);
-            runnerMarker.gameObject.SetActive(show && Application.isPlaying && animateCurrentStroke);
-            if (!show) return;
+            var phase = Phase;
+            bool onStroke = !complete && current >= 0 && current < smoothedStrokes.Count;
+
+            // Write keeps only the start/end dots (if enabled); Complete shows nothing.
+            bool showDots = onStroke && (phase != TeachingPhase.Write || showMarkersInWrite);
+            bool showArrow = onStroke && phase != TeachingPhase.Write;
+            bool showRunner = onStroke && WatchRunning;
+
+            startMarker.gameObject.SetActive(showDots);
+            endMarker.gameObject.SetActive(showDots);
+            arrowMarker.gameObject.SetActive(showArrow);
+            runnerMarker.gameObject.SetActive(showRunner);
+            if (!onStroke) return;
 
             var path = smoothedStrokes[current];
             if (path.Length < 2) return;
@@ -305,7 +344,11 @@ namespace ARCWT.App
             arrowMarker.endColor = endColor;
         }
 
-        void UpdateAnimation()
+        /// <summary>
+        /// Reveals the current stroke in step with the controller's Watch clock, and runs the
+        /// direction dot along it. No independent timer, so the demo always matches the phase.
+        /// </summary>
+        void UpdateWatchAnimation()
         {
             int current = Mathf.Clamp(CurrentStrokeIndex, 0, Mathf.Max(0, smoothedStrokes.Count - 1));
             if (CharacterComplete || current >= smoothedStrokes.Count) return;
@@ -314,10 +357,7 @@ namespace ARCWT.App
             var paper = placement != null ? placement.Paper : null;
             if (paper == null) return;
 
-            float cycle = Mathf.Max(0.1f, animationSeconds) + Mathf.Max(0f, animationPauseSeconds);
-            animationClock = (animationClock + Time.deltaTime) % cycle;
-            float t = Mathf.Clamp01(animationClock / Mathf.Max(0.1f, animationSeconds));
-
+            float t = controller.WatchProgress01;
             SetPositions(strokeLines[current], smoothedStrokes[current], paper, t);
 
             if (runnerMarker != null && runnerMarker.gameObject.activeSelf)
