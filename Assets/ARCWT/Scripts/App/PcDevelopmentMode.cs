@@ -197,11 +197,12 @@ namespace ARCWT.App
 
             // Point the development mouse adapter at whichever camera is actually rendering, so
             // it stays usable under Editor XR without ever re-enabling the desktop camera.
+            // Which adapter actually feeds the recorder is WritingInputRouter's decision, not
+            // ours - this component owns cameras, not input routing.
             if (mouseInput != null)
             {
                 var camera = pcMode ? CameraOn(pcCamera) : ActiveRigCamera();
                 if (camera != null) mouseInput.Configure(mouseInput.Paper, camera);
-                if (recorder != null) recorder.SetInputSource(mouseInput);
             }
 
             camerasApplied = true;

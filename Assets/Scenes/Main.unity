@@ -119,6 +119,105 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &116104618
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 116104622}
+  - component: {fileID: 116104620}
+  - component: {fileID: 116104619}
+  - component: {fileID: 116104621}
+  m_Layer: 0
+  m_Name: XR Writing
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &116104619
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a25f1193cd491a41a9c66b211d662c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrWritingInputSource
+  paper: {fileID: 2076330728}
+  pointerBehaviour: {fileID: 116104620}
+  raycastMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  maxRayDistance: 10
+  endStrokeWhenHitLost: 1
+--- !u!114 &116104620
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2847b9f7026202b40bb921371033f03e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrControllerPointer
+  hand: 0
+  trackingSpace: {fileID: 999011542}
+  anchorFallback: {fileID: 999011543}
+  triggerThreshold: 0.5
+  acceptGrip: 0
+--- !u!114 &116104621
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f8bcbc8ea91b7634aa0bb8d9ec1e276e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.PaperCalibrator
+  paper: {fileID: 2076330728}
+  writingSource: {fileID: 116104619}
+  pointerBehaviour: {fileID: 116104620}
+  fallbackCaptureDistance: 0.6
+  maxCaptureRayDistance: 10
+  captureMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  captureCooldownSeconds: 0.35
+  limits:
+    minWidthMeters: 0.03
+    minHeightMeters: 0.03
+    minCornerAngleDegrees: 15
+  showMarkers: 1
+  markerSizeMeters: 0.012
+  markerColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+  previewColor: {r: 0.2, g: 0.9, b: 1, a: 0.9}
+--- !u!4 &116104622
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 176074882}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &136073108
 GameObject:
   m_ObjectHideFlags: 0
@@ -245,6 +344,7 @@ GameObject:
   - component: {fileID: 176074879}
   - component: {fileID: 176074878}
   - component: {fileID: 176074877}
+  - component: {fileID: 176074883}
   m_Layer: 0
   m_Name: ARCWT System
   m_TagString: Untagged
@@ -268,6 +368,7 @@ MonoBehaviour:
   recorder: {fileID: 176074879}
   mouseInput: {fileID: 176074880}
   paper: {fileID: 2076330728}
+  router: {fileID: 176074883}
   showHud: 1
   fontSize: 13
 --- !u!114 &176074878
@@ -295,7 +396,8 @@ MonoBehaviour:
     maxLengthRatio: 2
     minPointCount: 4
     resampleCount: 32
-  autoAdvanceOnPass: 1
+  watchSecondsPerStroke: 1.6
+  feedbackHoldSeconds: 0.6
 --- !u!114 &176074879
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -341,11 +443,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 07e9098c6c54981419125c597966ac38, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ARCWT.App::ARCWT.App.PcDevelopmentMode
-  forcePcMode: 1
   xrRig: {fileID: 999011545}
   pcCamera: {fileID: 774743766}
   mouseInput: {fileID: 176074880}
   recorder: {fileID: 176074879}
+  xrStartupGraceSeconds: 8
 --- !u!4 &176074882
 Transform:
   m_ObjectHideFlags: 0
@@ -358,9 +460,26 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 116104622}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &176074883
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 176074876}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94ffdd9a9d3552a4b94c241117d0f1a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.App::ARCWT.App.WritingInputRouter
+  recorder: {fileID: 176074879}
+  pcSourceBehaviour: {fileID: 176074880}
+  xrSourceBehaviour: {fileID: 116104619}
+  forceMouseInXr: 0
 --- !u!1 &230061670
 GameObject:
   m_ObjectHideFlags: 0
@@ -564,6 +683,7 @@ GameObject:
   - component: {fileID: 774743769}
   - component: {fileID: 774743767}
   - component: {fileID: 774743768}
+  - component: {fileID: 774743770}
   m_Layer: 0
   m_Name: PC Dev Camera
   m_TagString: MainCamera
@@ -645,6 +765,50 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &774743770
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 774743766}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 0
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
 --- !u!1 &792314640
 GameObject:
   m_ObjectHideFlags: 0
@@ -687,6 +851,7 @@ GameObject:
   m_Component:
   - component: {fileID: 918055653}
   - component: {fileID: 918055652}
+  - component: {fileID: 918055654}
   m_Layer: 0
   m_Name: Directional Light
   m_TagString: Untagged
@@ -774,6 +939,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
+--- !u!114 &918055654
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 918055651}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &999011540
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1107,9 +1301,9 @@ MonoBehaviour:
   startColor: {r: 0.2, g: 0.85, b: 0.35, a: 1}
   endColor: {r: 1, g: 0.4, b: 0.25, a: 1}
   runnerColor: {r: 1, g: 1, b: 1, a: 0.95}
-  animateCurrentStroke: 1
-  animationSeconds: 1.4
-  animationPauseSeconds: 0.35
+  writeGuideAlpha: 0.14
+  showMarkersInWrite: 1
+  animateWatchStroke: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

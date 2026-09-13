@@ -19,6 +19,9 @@ namespace ARCWT.App
         [SerializeField] MouseWritingInputSource mouseInput;
         [SerializeField] PaperSurface paper;
 
+        [Tooltip("Optional. When present the HUD reports the routed source rather than the mouse.")]
+        [SerializeField] WritingInputRouter router;
+
         [SerializeField] bool showHud = true;
         [SerializeField] int fontSize = 13;
 
@@ -49,7 +52,7 @@ namespace ARCWT.App
 
             EnsureStyles();
 
-            var rect = new Rect(10f, 10f, 470f, PcDevelopmentMode.EditorXrRequested ? 320f : 285f);
+            var rect = new Rect(10f, 10f, 470f, PcDevelopmentMode.EditorXrRequested ? 360f : 285f);
             GUI.Box(rect, GUIContent.none);
             GUILayout.BeginArea(new Rect(rect.x + 10f, rect.y + 8f, rect.width - 20f, rect.height - 16f));
 
@@ -64,7 +67,13 @@ namespace ARCWT.App
                      (string.IsNullOrEmpty(xr.LoadedDeviceName) ? string.Empty : $"   ({xr.LoadedDeviceName})"));
             }
 
-            Line($"input source   : {(mouseInput != null ? mouseInput.SourceName : "(none)")}");
+            Line($"input source   : {ActiveInputSourceName()}");
+
+            if (PcDevelopmentMode.EditorXrRequested)
+            {
+                Line($"calibration    : {PaperCalibrationStatus.State}");
+                Line($"                 {PaperCalibrationStatus.Detail}");
+            }
             Line(paper != null
                 ? $"paper          : {paper.WidthMeters:F3} m x {paper.HeightMeters:F3} m"
                 : "paper          : (none)");
@@ -143,6 +152,12 @@ namespace ARCWT.App
                 bigStyle = new GUIStyle(GUI.skin.label) { fontSize = fontSize + 5, wordWrap = false };
                 bigStyle.normal.textColor = Color.white;
             }
+        }
+
+        string ActiveInputSourceName()
+        {
+            if (router != null && router.ActiveSource != null) return router.ActiveSourceName;
+            return mouseInput != null ? mouseInput.SourceName : "(none)";
         }
 
         void Line(string text) => GUILayout.Label(text, style);
