@@ -12,6 +12,12 @@
 # Asset meta data should only be ignored when the corresponding asset is also ignored
 !/[Aa]ssets/**/*.meta
 
+# Meta XR Operator API layer (Windows, Editor XR only). Copied into the project by
+# Meta > Meta XR Simulator > Activate and byte-identical to the DLL shipped inside
+# com.meta.xr.sdk.core, so each machine regenerates it rather than committing a 7 MB
+# proprietary binary. Not used by the Quest (Android) build.
+/[Aa]ssets/XR/APILayers~/
+
 # Visual Studio / Rider / VS Code
 .vs/
 .idea/
