@@ -1,4 +1,6 @@
 # Unity generated
+# .utmp holds Android native (CMake/Ninja) GameActivity build intermediates in Unity 6.
+/.utmp/
 /[Ll]ibrary/
 /[Tt]emp/
 /[Oo]bj/
