@@ -155,7 +155,15 @@ namespace ARCWT.XR
             return cachedDevice;
         }
 
-        static InputDevice FindController(bool rightHand)
+        static InputDevice FindController(bool rightHand) => FindController(rightHand, requireHandedness: false);
+
+        /// <summary>
+        /// Locate an XR controller. With <paramref name="requireHandedness"/> false, a controller
+        /// that reports no handedness is accepted as a fallback (fine for the single writing
+        /// pointer). Button bindings pass true so a left-hand binding can never silently read
+        /// the right controller.
+        /// </summary>
+        internal static InputDevice FindController(bool rightHand, bool requireHandedness)
         {
             InputDevice anyController = null;
             var wanted = rightHand ? CommonUsages.RightHand : CommonUsages.LeftHand;
@@ -173,8 +181,12 @@ namespace ARCWT.XR
             }
 
             // No handedness usage reported (some runtimes/simulators omit it): take what we have.
-            return anyController;
+            return requireHandedness ? null : anyController;
         }
+
+        /// <summary>Read a named button on a controller; false when the device or control is absent.</summary>
+        internal static bool IsButtonPressed(InputDevice device, string controlName) =>
+            device != null && TryReadButton(device, controlName, out var pressed) && pressed;
 
         static bool LooksLikeXrController(InputDevice device)
         {

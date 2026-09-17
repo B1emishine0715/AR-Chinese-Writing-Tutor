@@ -1,51 +1,57 @@
 # ARCWT — Quest 3 Lab Test Checklist
 
-Target: tag `lab-quest3-2026-09-17` on branch `feat/xr-writing-paper-calibration`
+Target: tag `lab-quest3-2026-09-17-v2` on branch `feat/xr-writing-paper-calibration`
+APK: `ARCWT-LabTest-v2.apk`
 Unity: **6000.6.0f1** (with Android Build Support: OpenJDK + Android SDK & NDK)
 
-## Read first: two ways to test
+## Controller controls (no keyboard needed)
 
-The dev controls are **keyboard-only** (`C` calibrate, `1`–`5` character, `R` retry, `T` restart,
-`N` skip, `F1` HUD) and the debug HUD is IMGUI, which is expected **not** to be visible inside
-the headset.
+| Control | Action |
+|---|---|
+| Right **trigger** | write on the paper (hold) — or capture a corner while calibrating |
+| Right **A** | start / restart paper calibration |
+| Right **B** | retry the current phase |
+| Left **X** / **Y** | previous / next character |
 
-| Path | Use it for | Needs |
-|---|---|---|
-| **A. APK on Quest** | launch, passthrough, tracking, controller ray, writing 永 | adb; a Bluetooth keyboard paired to Quest for `C` / `1`–`5` |
-| **B. Quest Link + Unity Editor Play Mode** | calibration, all characters, HUD readouts (width/height, PASS/RETRY) on the PC screen | Meta Quest Link app, set as the active OpenXR runtime |
+Keyboard shortcuts still work in the Unity Editor: `C` calibrate, `1`–`5` character,
+`R` retry, `T` restart, `N` skip, `F1` flat HUD.
 
-Do the smoke test with A. Do calibration + measurements with B unless a keyboard is paired.
+An in-headset status panel floats up and to the left of your view. It shows mode, input,
+calibration step, paper size, character, stroke, phase and the last PASS/RETRY.
+Chinese characters depend on the headset's system font; pinyin and meaning are always shown.
 
 ## Before testing
 
 - [ ] `git clone https://github.com/SimonPan42/AR-Chinese-Writing-Tutor.git`
-- [ ] `git checkout lab-quest3-2026-09-17`
+- [ ] `git checkout lab-quest3-2026-09-17-v2`
 - [ ] Open with Unity **6000.6.0f1**; wait for packages to restore (first open is slow)
 - [ ] Quest 3: Developer Mode on (Meta Horizon app), connect USB-C, accept **Allow USB debugging**
 - [ ] `adb devices` lists the headset as `device` (not `unauthorized`)
-- [ ] Install: `adb install -r ARCWT-LabTest.apk` — or Unity: *File > Build Profiles > Android > Build And Run*
-- [ ] Path B only: Quest Link connected, Link set as active OpenXR runtime, HUD shows `mode : EditorXr`
+- [ ] Install: `adb install -r ARCWT-LabTest-v2.apk` — or Unity: *File > Build Profiles > Android > Build And Run*
 
 ## Smoke test
 
 - [ ] App launches (Library > Unknown Sources) without crashing
+- [ ] Status panel visible in the headset
 - [ ] Passthrough visible behind the virtual paper
 - [ ] Head tracking stable
 - [ ] Right controller tracked; ray follows it
-- [ ] No blocking errors: `adb logcat -s Unity`
+- [ ] No blocking errors in the log (see *Logs* below)
 
-## Calibration (right controller trigger captures each corner)
+## Calibration
 
-- [ ] Put a real sheet on the desk; note its size with a ruler
-- [ ] Press `C`
-- [ ] Capture **TOP LEFT**
-- [ ] Capture **TOP RIGHT**
-- [ ] Capture **BOTTOM LEFT**
-- [ ] Virtual paper snaps to the sheet; compare HUD `paper : W x H` with the ruler
+- [ ] Put a real sheet on the desk; measure it with a ruler
+- [ ] Press **A** — panel shows `Capture TOP LEFT`
+- [ ] Aim at the sheet's top-left corner, pull trigger — panel shows `Capture TOP RIGHT`
+- [ ] Top-right corner, trigger — panel shows `Capture BOTTOM LEFT`
+- [ ] Bottom-left corner, trigger — panel shows `Calibration: Ready`
+- [ ] Compare panel `Paper: W x H m` with the ruler
+- [ ] If the panel shows `FAILED: …`, capture again from TOP LEFT or press **A** to restart
 
 ## Writing test
 
-Aim at the paper, **hold the trigger** to write, release to end the stroke. Test in order:
+Aim at the paper, **hold the trigger** to write, release to end the stroke. Press **Y** to move
+to the next character. Test in order:
 
 1. 一
 2. 十
@@ -54,6 +60,32 @@ Aim at the paper, **hold the trigger** to write, release to end the stroke. Test
 
 For each, note: ray stability · stroke continuity · jitter · trigger usability ·
 PASS/RETRY behaviour · paper alignment · guide visibility
+
+## Logs
+
+Every key event is logged with the prefix `[ARCWT-LAB]`: calibration start, each corner,
+success with width/height, failure with the reason, stroke begin/end, and each PASS/RETRY.
+
+```
+adb logcat -c
+adb logcat -s Unity
+```
+
+Only the lab lines (Windows):
+
+```
+adb logcat | findstr ARCWT-LAB
+```
+
+Save a session to a file:
+
+```
+adb logcat | findstr ARCWT-LAB > lab-log.txt
+```
+
+If `adb` is not on PATH, Unity's Android SDK includes it under the Unity install:
+`Editor/Data/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb.exe`
+(Unity Hub > Installs > ⋯ > Show in Explorer finds the install folder).
 
 ## Measurements
 

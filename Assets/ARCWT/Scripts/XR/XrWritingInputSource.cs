@@ -97,7 +97,12 @@ namespace ARCWT.XR
             }
 
             HasPose = p.TryGetPose(out var position, out var rotation);
-            bool pressed = HasPose && p.IsPressed && !SuppressWriting;
+
+            // Edge detection uses the RAW trigger state. Tracking the suppressed state instead
+            // would make a trigger still held when calibration finishes look like a fresh
+            // press, starting a phantom stroke the moment suppression lifts.
+            bool rawPressed = HasPose && p.IsPressed;
+            bool pressed = rawPressed && !SuppressWriting;
 
             HasValidPoint = false;
             if (HasPose)
@@ -112,7 +117,7 @@ namespace ARCWT.XR
             }
 
             Step(pressed, HasValidPoint, NormalizedPoint);
-            wasPressed = pressed;
+            wasPressed = rawPressed;
         }
 
         /// <summary>
@@ -128,6 +133,7 @@ namespace ARCWT.XR
                 if (freshPress && hasPoint)
                 {
                     IsWriting = true;
+                    Debug.Log($"[ARCWT-LAB] stroke begin at ({normalized.x:F3}, {normalized.y:F3})");
                     PointerDown?.Invoke(normalized);
                 }
                 return;
@@ -135,24 +141,26 @@ namespace ARCWT.XR
 
             if (!pressed)
             {
-                EndStrokeIfWriting();
+                EndStrokeIfWriting(HasPose ? (SuppressWriting ? "writing suppressed" : "trigger released")
+                                           : "tracking lost");
                 return;
             }
 
             if (!hasPoint)
             {
                 // Ray left the sheet mid-stroke: end cleanly rather than bridging the gap.
-                if (endStrokeWhenHitLost) EndStrokeIfWriting();
+                if (endStrokeWhenHitLost) EndStrokeIfWriting("ray left the paper");
                 return;
             }
 
             PointerMoved?.Invoke(normalized);
         }
 
-        void EndStrokeIfWriting()
+        void EndStrokeIfWriting(string reason = "source disabled")
         {
             if (!IsWriting) return;
             IsWriting = false;
+            Debug.Log($"[ARCWT-LAB] stroke end ({reason})");
             PointerUp?.Invoke();
         }
 

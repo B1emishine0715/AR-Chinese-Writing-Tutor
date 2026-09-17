@@ -12,16 +12,20 @@ namespace ARCWT.App
     public static class PaperCalibrationStatus
     {
         public static string State = "Idle";
-        public static string Detail = "press C to calibrate paper";
+        public static string Detail = "Not calibrated - press A to calibrate";
         public static bool Calibrated;
         public static Vector2 SizeMeters;
+
+        /// <summary>Plain-language reason for the last rejected calibration, or null.</summary>
+        public static string Error;
 
         public static void Reset()
         {
             State = "Idle";
-            Detail = "press C to calibrate paper";
+            Detail = "Not calibrated - press A to calibrate";
             Calibrated = false;
             SizeMeters = Vector2.zero;
+            Error = null;
         }
     }
 

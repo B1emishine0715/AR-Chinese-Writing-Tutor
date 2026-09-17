@@ -3,7 +3,8 @@
     "rootNamespace": "ARCWT.App",
     "references": [
         "ARCWT.Teaching",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -57,10 +57,16 @@ namespace ARCWT.XR
         [SerializeField] Color markerColor = new Color(1f, 0.85f, 0.2f, 1f);
         [SerializeField] Color previewColor = new Color(0.2f, 0.9f, 1f, 0.9f);
 
+        static readonly string[] CornerNames = { "TOP LEFT", "TOP RIGHT", "BOTTOM LEFT" };
+
         readonly Vector3[] captured = new Vector3[3];
         int capturedCount;
         bool wasPressed;
         float cooldownUntil;
+
+        // The trigger press that captures the last corner must not also start a stroke, so
+        // writing stays suppressed until that press is released.
+        bool suppressUntilRelease;
 
         IXrPointer pointer;
         Transform visualRoot;
@@ -96,25 +102,45 @@ namespace ARCWT.XR
 
         void Update()
         {
+            // Keyboard C stays as the PC/Editor shortcut; controllers use XrLabControls.
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) StartCalibration();
 
-            if (writingSource != null) writingSource.SuppressWriting = IsCalibrating;
-            if (!IsCalibrating) { wasPressed = false; return; }
-
             var p = Pointer;
-            if (p == null) return;
 
-            bool pressed = p.IsPressed;
+            // Track the trigger even while idle, so a trigger already held when calibration
+            // starts is never mistaken for a fresh corner capture.
+            bool pressed = p != null && p.IsPressed;
             bool freshPress = pressed && !wasPressed;
             wasPressed = pressed;
 
+            if (suppressUntilRelease && !pressed) suppressUntilRelease = false;
+            if (writingSource != null) writingSource.SuppressWriting = IsCalibrating || suppressUntilRelease;
+
+            if (!IsCalibrating) return;
             if (!freshPress || Time.unscaledTime < cooldownUntil) return;
-            if (!p.TryGetPose(out var position, out var rotation)) return;
+            if (p == null || !p.TryGetPose(out var position, out var rotation)) return;
 
             cooldownUntil = Time.unscaledTime + captureCooldownSeconds;
             Capture(ResolveCapturePoint(position, rotation));
         }
+
+        /// <summary>Inject the pointer (tests and alternative front-ends).</summary>
+        public void SetPointer(IXrPointer xrPointer)
+        {
+            pointer = xrPointer;
+            pointerBehaviour = xrPointer as MonoBehaviour;
+        }
+
+        /// <summary>Plain-language reason for the in-headset status panel and the lab log.</summary>
+        public static string Describe(CalibrationError error) => error switch
+        {
+            CalibrationError.WidthTooSmall => "top corners too close together",
+            CalibrationError.HeightTooSmall => "bottom-left too close to top-left",
+            CalibrationError.PointsNearlyCollinear => "corners nearly in a straight line",
+            CalibrationError.NonFinitePoint => "invalid tracking data",
+            _ => "unknown error"
+        };
 
         Vector3 ResolveCapturePoint(Vector3 position, Quaternion rotation)
         {
@@ -135,6 +161,12 @@ namespace ARCWT.XR
             LastError = CalibrationError.None;
             Step = CalibrationStep.CaptureTopLeft;
             cooldownUntil = Time.unscaledTime + captureCooldownSeconds;
+
+            // Block writing at once rather than waiting for this component's next Update, so
+            // the frame calibration starts can never produce ink.
+            if (writingSource != null) writingSource.SuppressWriting = true;
+
+            Debug.Log("[ARCWT-LAB] calibration started - capture TOP LEFT");
             RefreshVisuals();
             PublishStatus();
         }
@@ -154,6 +186,8 @@ namespace ARCWT.XR
             if (!IsCalibrating) return;
 
             captured[capturedCount] = worldPoint;
+            Debug.Log($"[ARCWT-LAB] {CornerNames[capturedCount]} captured at " +
+                      $"({worldPoint.x:F3}, {worldPoint.y:F3}, {worldPoint.z:F3})");
             capturedCount++;
 
             Step = capturedCount switch
@@ -180,6 +214,8 @@ namespace ARCWT.XR
                 LastError = result.Error;
                 Step = CalibrationStep.CaptureTopLeft;
                 capturedCount = 0;
+                Debug.LogWarning($"[ARCWT-LAB] calibration failed: {Describe(result.Error)} " +
+                                 "- capture TOP LEFT again or press A to restart");
                 PublishStatus();
                 return result;
             }
@@ -193,6 +229,9 @@ namespace ARCWT.XR
 
             LastError = CalibrationError.None;
             Step = CalibrationStep.Calibrated;
+            suppressUntilRelease = true;
+            Debug.Log($"[ARCWT-LAB] calibration succeeded: width {result.WidthMeters:F3} m, " +
+                      $"height {result.HeightMeters:F3} m");
             PublishStatus();
             return result;
         }
@@ -215,15 +254,16 @@ namespace ARCWT.XR
         {
             PaperCalibrationStatus.State = Step.ToString();
             PaperCalibrationStatus.Calibrated = Step == CalibrationStep.Calibrated;
+            PaperCalibrationStatus.Error = LastError == CalibrationError.None ? null : Describe(LastError);
             PaperCalibrationStatus.Detail = Step switch
             {
                 CalibrationStep.CaptureTopLeft => LastError == CalibrationError.None
-                    ? "Step 1/3: aim at TOP LEFT, press trigger"
-                    : $"rejected ({LastError}) - restart at TOP LEFT",
-                CalibrationStep.CaptureTopRight => "Step 2/3: aim at TOP RIGHT, press trigger",
-                CalibrationStep.CaptureBottomLeft => "Step 3/3: aim at BOTTOM LEFT, press trigger",
-                CalibrationStep.Calibrated => "calibrated",
-                _ => "press C to calibrate paper"
+                    ? "Capture TOP LEFT (1/3) - aim, press trigger"
+                    : $"FAILED: {Describe(LastError)}. Capture TOP LEFT again, or press A to restart",
+                CalibrationStep.CaptureTopRight => "Capture TOP RIGHT (2/3) - aim, press trigger",
+                CalibrationStep.CaptureBottomLeft => "Capture BOTTOM LEFT (3/3) - aim, press trigger",
+                CalibrationStep.Calibrated => "Ready",
+                _ => "Not calibrated - press A to calibrate"
             };
             PaperCalibrationStatus.SizeMeters = paper != null
                 ? new Vector2(paper.WidthMeters, paper.HeightMeters)

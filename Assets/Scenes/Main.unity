@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 116104620}
   - component: {fileID: 116104619}
   - component: {fileID: 116104621}
+  - component: {fileID: 116104623}
   m_Layer: 0
   m_Name: XR Writing
   m_TagString: Untagged
@@ -218,6 +219,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 176074882}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &116104623
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 679fde5f0951d2c499ee88888fb87a12, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrLabControls
+  calibrator: {fileID: 116104621}
+  controller: {fileID: 176074878}
 --- !u!1 &136073108
 GameObject:
   m_ObjectHideFlags: 0
@@ -345,6 +360,7 @@ GameObject:
   - component: {fileID: 176074878}
   - component: {fileID: 176074877}
   - component: {fileID: 176074883}
+  - component: {fileID: 176074884}
   m_Layer: 0
   m_Name: ARCWT System
   m_TagString: Untagged
@@ -480,6 +496,28 @@ MonoBehaviour:
   pcSourceBehaviour: {fileID: 176074880}
   xrSourceBehaviour: {fileID: 116104619}
   forceMouseInXr: 0
+--- !u!114 &176074884
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 176074876}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5595e06693db38044b805b2043b9f0b9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.App::ARCWT.App.LabStatusPanel
+  controller: {fileID: 176074878}
+  recorder: {fileID: 176074879}
+  paper: {fileID: 2076330728}
+  router: {fileID: 176074883}
+  headAnchor: {fileID: 924304956}
+  offset: {x: -0.2, y: 0.12, z: 0.7}
+  panelWidthMeters: 0.34
+  followSharpness: 5
+  showInPcMode: 0
+  refreshSeconds: 0.1
 --- !u!1 &230061670
 GameObject:
   m_ObjectHideFlags: 0
@@ -968,6 +1006,11 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!4 &924304956 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 400002, guid: 126d619cf4daa52469682f85c1378b4a, type: 3}
+  m_PrefabInstance: {fileID: 999011540}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &999011540
 PrefabInstance:
   m_ObjectHideFlags: 0
