@@ -6,11 +6,12 @@ namespace ARCWT.XR
     /// <summary>
     /// Controller-only lab controls, so a standalone Quest needs no keyboard.
     ///
-    ///   Right A (primaryButton)    start / restart paper calibration
-    ///   Right B (secondaryButton)  retry the current teaching phase
-    ///   Left  X (primaryButton)    previous character
-    ///   Left  Y (secondaryButton)  next character
-    ///   Right trigger              unchanged: writes, or captures a corner while calibrating
+    ///   Right A (primaryButton)      start / restart paper calibration
+    ///   Right B (secondaryButton)    retry the current teaching phase
+    ///   Right stick (thumbstickClicked) replay the demonstration for this stroke
+    ///   Left  X (primaryButton)      previous character
+    ///   Left  Y (secondaryButton)    next character
+    ///   Right trigger                unchanged: writes, or captures a corner while calibrating
     ///
     /// These are additional to the keyboard shortcuts, which keep working on PC.
     /// Each action fires once per press; holding a button does not repeat.
@@ -22,11 +23,12 @@ namespace ARCWT.XR
         public const string RetryLabel = "B";
         public const string PreviousCharacterLabel = "X";
         public const string NextCharacterLabel = "Y";
+        public const string ReplayLabel = "right stick click";
 
         [SerializeField] PaperCalibrator calibrator;
         [SerializeField] TeachingController controller;
 
-        bool calibrateHeld, retryHeld, previousHeld, nextHeld;
+        bool calibrateHeld, retryHeld, previousHeld, nextHeld, replayHeld;
 
         public void Configure(PaperCalibrator paperCalibrator, TeachingController teachingController)
         {
@@ -44,14 +46,16 @@ namespace ARCWT.XR
                 calibrate: XrControllerPointer.IsButtonPressed(right, "primaryButton"),
                 retry: XrControllerPointer.IsButtonPressed(right, "secondaryButton"),
                 previousCharacter: XrControllerPointer.IsButtonPressed(left, "primaryButton"),
-                nextCharacter: XrControllerPointer.IsButtonPressed(left, "secondaryButton"));
+                nextCharacter: XrControllerPointer.IsButtonPressed(left, "secondaryButton"),
+                replayGuidance: XrControllerPointer.IsButtonPressed(right, "thumbstickClicked"));
         }
 
         /// <summary>
         /// Apply one frame of button state. Separated from device reading so the behaviour can
         /// be tested without a headset.
         /// </summary>
-        public void ProcessButtons(bool calibrate, bool retry, bool previousCharacter, bool nextCharacter)
+        public void ProcessButtons(bool calibrate, bool retry, bool previousCharacter,
+                                   bool nextCharacter, bool replayGuidance = false)
         {
             if (calibrate && !calibrateHeld && calibrator != null)
             {
@@ -69,6 +73,13 @@ namespace ARCWT.XR
                 controller.RetryPhase();
             }
 
+            if (replayGuidance && !replayHeld && !calibrating && controller != null)
+            {
+                Debug.Log($"[ARCWT-LAB] {ReplayLabel}: replay demonstration for stroke " +
+                          $"{controller.CurrentStrokeIndex + 1}");
+                controller.ReplayGuidance();
+            }
+
             if (previousCharacter && !previousHeld && !calibrating) StepCharacter(-1);
             if (nextCharacter && !nextHeld && !calibrating) StepCharacter(+1);
 
@@ -76,6 +87,7 @@ namespace ARCWT.XR
             retryHeld = retry;
             previousHeld = previousCharacter;
             nextHeld = nextCharacter;
+            replayHeld = replayGuidance;
         }
 
         void StepCharacter(int direction)

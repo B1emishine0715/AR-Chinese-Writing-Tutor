@@ -24,7 +24,11 @@ namespace ARCWT.App
         [SerializeField] LayerMask raycastMask = ~0;
         [SerializeField] float maxRayDistance = 50f;
 
-        public string SourceName => "Mouse (PC)";
+        public string SourceName => "Mouse (PC, proxy)";
+
+        /// <summary>A mouse is a development stand-in for the pen, never a measurement of it.</summary>
+        public WritingInputFidelity Fidelity => WritingInputFidelity.ProxyPointer;
+
         public bool IsWriting { get; private set; }
         public bool HasValidPoint { get; private set; }
         public Vector2 NormalizedPoint { get; private set; }

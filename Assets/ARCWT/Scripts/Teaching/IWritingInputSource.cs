@@ -18,6 +18,13 @@ namespace ARCWT.Teaching
         /// <summary>Human-readable name of the source, for the debug HUD.</summary>
         string SourceName { get; }
 
+        /// <summary>
+        /// Whether this source actually measures the physical pen, or only stands in for it.
+        /// Every current implementation is a proxy; the HUD and the audio feedback both key off
+        /// this so a proxy result is never presented as real pen recognition.
+        /// </summary>
+        WritingInputFidelity Fidelity { get; }
+
         /// <summary>True while a stroke is being drawn (pointer held down).</summary>
         bool IsWriting { get; }
 

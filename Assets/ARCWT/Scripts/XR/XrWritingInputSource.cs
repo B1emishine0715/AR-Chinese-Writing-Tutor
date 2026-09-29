@@ -36,7 +36,19 @@ namespace ARCWT.XR
         IXrPointer pointer;
         bool wasPressed;
 
-        public string SourceName => "XR Controller";
+        // Tracking-loss reporting. Starts "unknown" so the first resolved state is always
+        // logged, giving the lab log a definite record of whether the controller was ever seen.
+        bool? hadPose;
+
+        public string SourceName => "XR Controller (proxy)";
+
+        /// <summary>
+        /// A controller ray is an instrumented stand-in, not pen-tip tracking: it measures where
+        /// the controller was aimed, not where a pen touched the paper. Hard-coded rather than
+        /// serialized so it cannot be flipped in the Inspector to overstate what the build does.
+        /// </summary>
+        public WritingInputFidelity Fidelity => WritingInputFidelity.ProxyPointer;
+
         public bool IsWriting { get; private set; }
         public bool HasValidPoint { get; private set; }
         public Vector2 NormalizedPoint { get; private set; }
@@ -82,6 +94,8 @@ namespace ARCWT.XR
             EndStrokeIfWriting();
             HasValidPoint = false;
             wasPressed = false;
+            // Re-report tracking from scratch when this source is routed back in.
+            hadPose = null;
         }
 
         void Update()
@@ -97,6 +111,7 @@ namespace ARCWT.XR
             }
 
             HasPose = p.TryGetPose(out var position, out var rotation);
+            ReportTracking(HasPose, p);
 
             // Edge detection uses the RAW trigger state. Tracking the suppressed state instead
             // would make a trigger still held when calibration finishes look like a fresh
@@ -154,6 +169,26 @@ namespace ARCWT.XR
             }
 
             PointerMoved?.Invoke(normalized);
+        }
+
+        /// <summary>
+        /// Log controller tracking loss and recovery once per transition, never per frame.
+        /// Losing the pose mid-stroke also ends the stroke (handled in Step); this exists so the
+        /// lab log still shows tracking dropouts that happen while nobody is writing.
+        /// </summary>
+        void ReportTracking(bool hasPose, IXrPointer p)
+        {
+            if (hadPose.HasValue && hadPose.Value == hasPose) return;
+
+            bool first = !hadPose.HasValue;
+            hadPose = hasPose;
+
+            if (hasPose)
+                Debug.Log($"[ARCWT-LAB] pointer tracking {(first ? "available" : "regained")} " +
+                          $"({p.Description})");
+            else
+                Debug.LogWarning($"[ARCWT-LAB] pointer tracking {(first ? "unavailable" : "LOST")} " +
+                                 $"({p.Description}) - aim and writing are unavailable");
         }
 
         void EndStrokeIfWriting(string reason = "source disabled")

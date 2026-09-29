@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Text;
 using ARCWT.Teaching;
 using UnityEngine;
@@ -10,20 +9,21 @@ namespace ARCWT.App
     /// Minimal in-headset status panel for hardware lab sessions, plus the [ARCWT-LAB] result log.
     ///
     /// The IMGUI DebugHud draws to the flat screen, which a Quest does not show inside the
-    /// headset. This panel is a small world-space canvas that lazily follows the existing
-    /// head anchor (no extra rig or camera). It is shown in every XR mode and hidden in PC
+    /// headset. This panel is a small world-space canvas that lazily follows the existing head
+    /// anchor (no extra rig or camera). It is shown in every XR mode and hidden in PC
     /// development, where the flat HUD already covers it.
     ///
     /// Text uses UnityEngine.UI.Text with Unity's built-in font: TextMeshPro would need its
-    /// Essential Resources imported into the project, and without them TMP renders nothing in
-    /// a build. UI/Default also supports single-pass instanced stereo.
+    /// Essential Resources imported into the project, and without them TMP renders nothing in a
+    /// build. That font has no CJK coverage, so the hanzi is only shown when the font can
+    /// actually draw it - see <see cref="Renderable"/>. Showing an empty box would be worse than
+    /// showing the pinyin.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LabStatusPanel : MonoBehaviour
     {
         [Header("Wiring")]
         [SerializeField] TeachingController controller;
-        [SerializeField] StrokeRecorder recorder;
         [SerializeField] PaperSurface paper;
         [SerializeField] WritingInputRouter router;
 
@@ -41,21 +41,13 @@ namespace ARCWT.App
         [SerializeField] float refreshSeconds = 0.1f;
 
         const float CanvasWidthUnits = 700f;
-        const float CanvasHeightUnits = 420f;
+        const float CanvasHeightUnits = 460f;
 
         Transform root;
         Text label;
         Font font;
         float nextRefresh;
         bool placed;
-
-        // Result logging: the state as of the previous LateUpdate is the "before" snapshot for a
-        // stroke that completes (and is evaluated synchronously) during this frame.
-        bool pendingResult;
-        TeachingPhase snapshotPhase;
-        int snapshotStroke;
-        int snapshotAttempts;
-        string snapshotGlyph;
 
         public bool IsVisible => root != null && root.gameObject.activeSelf;
 
@@ -64,13 +56,13 @@ namespace ARCWT.App
 
         void OnEnable()
         {
-            if (recorder != null) recorder.StrokeCompleted += OnStrokeCompleted;
-            TakeSnapshot();
+            if (controller != null) controller.AttemptEvaluated += OnAttemptEvaluated;
         }
 
         void OnDisable()
         {
-            if (recorder != null) recorder.StrokeCompleted -= OnStrokeCompleted;
+            if (controller != null) controller.AttemptEvaluated -= OnAttemptEvaluated;
+
             if (root != null)
             {
                 if (Application.isPlaying) Destroy(root.gameObject);
@@ -80,17 +72,30 @@ namespace ARCWT.App
             }
         }
 
-        void OnStrokeCompleted(IReadOnlyList<Vector2> _) => pendingResult = true;
+        /// <summary>
+        /// One log line per evaluated attempt. The record carries the phase and stroke the
+        /// attempt was made against, so this no longer has to infer them by diffing controller
+        /// state after the state machine has already advanced.
+        /// </summary>
+        void OnAttemptEvaluated(AttemptRecord record)
+        {
+            var r = record.Result;
+            string context = $"{record.Glyph} stroke {record.StrokeNumber}/{record.StrokeCount} " +
+                             $"{record.Phase.ToString().ToUpperInvariant()}";
+            // The verdict is only ever as good as the input that produced it.
+            string source = record.Fidelity == WritingInputFidelity.PhysicalPenTracking
+                ? "pen" : "proxy";
+
+            if (record.Passed)
+                Debug.Log($"[ARCWT-LAB] evaluation PASS ({context}) via {source} " +
+                          $"start={r.StartDistance:F3} end={r.EndDistance:F3} " +
+                          $"mean={r.MeanPathDistance:F3} pts={r.PointCount}");
+            else
+                Debug.Log($"[ARCWT-LAB] evaluation RETRY ({context}) via {source} {r.FailureReason}");
+        }
 
         void LateUpdate()
         {
-            if (pendingResult)
-            {
-                pendingResult = false;
-                LogEvaluation();
-            }
-            TakeSnapshot();
-
             bool visible = showInPcMode || PcDevelopmentMode.Current != ExecutionMode.PcDevelopment;
             if (visible) EnsureBuilt();
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
@@ -114,12 +119,19 @@ namespace ARCWT.App
 
         string Compose()
         {
-            var sb = new StringBuilder(256);
-            sb.Append("ARCWT   Mode: ").Append(PcDevelopmentMode.Current)
-              .Append("   Input: ").Append(router != null ? router.ActiveSourceName : "(none)").Append('\n');
+            var sb = new StringBuilder(320);
+
+            sb.Append("ARCWT   Mode: ").Append(PcDevelopmentMode.Current).Append('\n');
+
+            // Stated before anything else on the panel: an observer must not be able to watch a
+            // PASS appear and conclude the system recognized a real pen stroke.
+            sb.Append("Input: ")
+              .Append(router != null ? router.InputModeLabel : "SIMULATED (controller ray) - not pen tracking")
+              .Append('\n');
 
             sb.Append("Calibration: ")
-              .Append(PaperCalibrationStatus.Calibrated ? "Ready" : PaperCalibrationStatus.Detail).Append('\n');
+              .Append(PaperCalibrationStatus.Calibrated ? "Ready" : PaperCalibrationStatus.Detail)
+              .Append('\n');
 
             if (paper != null)
             {
@@ -135,10 +147,11 @@ namespace ARCWT.App
             if (controller != null && controller.Character != null)
             {
                 var c = controller.Character;
-                sb.Append("Character: ").Append(c.Glyph).Append(" (").Append(c.Pinyin).Append(", ")
-                  .Append(c.Meaning).Append(")\n");
-                sb.Append("Stroke ").Append(controller.CurrentStrokeIndex + 1).Append('/').Append(controller.StrokeCount)
-                  .Append("   Phase: ").Append(controller.Phase.ToString().ToUpperInvariant()).Append('\n');
+                sb.Append("Character: ").Append(DescribeCharacter(c)).Append('\n');
+                sb.Append("Stroke ").Append(controller.CurrentStrokeIndex + 1).Append('/')
+                  .Append(controller.StrokeCount)
+                  .Append("   Phase: ").Append(controller.Phase.ToString().ToUpperInvariant())
+                  .Append('\n');
 
                 sb.Append("Last: ");
                 switch (controller.LastOutcome)
@@ -146,46 +159,68 @@ namespace ARCWT.App
                     case AttemptOutcome.Passed: sb.Append("PASS"); break;
                     case AttemptOutcome.Failed:
                         sb.Append("RETRY - ").Append(controller.LastResult.FailureReason); break;
-                    default: sb.Append("-"); break;
+                    default: sb.Append('-'); break;
                 }
                 sb.Append('\n');
             }
             else sb.Append("Character: (none)\n");
 
-            sb.Append("A calibrate  B retry  X/Y character  Trigger write");
+            sb.Append("A calibrate  B retry  X/Y character\nTrigger write  Stick replay demo");
             return sb.ToString();
         }
 
-        void TakeSnapshot()
+        /// <summary>
+        /// "永 (yǒng, forever)" when the font can draw the hanzi, otherwise a pinyin-led form
+        /// that says so. Never emits a character the font would render as an empty box.
+        /// </summary>
+        string DescribeCharacter(CharacterDefinition c)
         {
-            if (controller == null) return;
-            snapshotPhase = controller.Phase;
-            snapshotStroke = controller.CurrentStrokeIndex;
-            snapshotAttempts = controller.AttemptsThisPhase;
-            snapshotGlyph = controller.Glyph;
+            string pinyin = Renderable(c.Pinyin) ? c.Pinyin : Fold(c.Pinyin);
+            return Renderable(c.Glyph)
+                ? $"{c.Glyph} ({pinyin}, {c.Meaning})"
+                : $"{pinyin} ({c.Meaning}) [hanzi not in headset font]";
         }
 
-        void LogEvaluation()
+        /// <summary>True when every character in the text exists in the panel font.</summary>
+        bool Renderable(string text)
         {
-            if (controller == null) return;
+            if (string.IsNullOrEmpty(text)) return true;
+            var f = ResolveFont();
+            if (f == null) return false;
 
-            bool sameLesson = controller.Glyph == snapshotGlyph;
-            bool advanced = controller.Phase != snapshotPhase || controller.CurrentStrokeIndex != snapshotStroke;
-            bool newAttempt = controller.AttemptsThisPhase > snapshotAttempts;
-
-            if (!sameLesson || !(advanced || newAttempt))
+            foreach (char ch in text)
             {
-                Debug.Log($"[ARCWT-LAB] stroke not evaluated (phase {snapshotPhase})");
-                return;
+                if (char.IsWhiteSpace(ch)) continue;
+                if (!f.HasCharacter(ch)) return false;
             }
+            return true;
+        }
 
-            var r = controller.LastResult;
-            string context = $"{snapshotGlyph} stroke {snapshotStroke + 1} {snapshotPhase.ToString().ToUpperInvariant()}";
-            if (controller.LastOutcome == AttemptOutcome.Passed)
-                Debug.Log($"[ARCWT-LAB] evaluation PASS ({context}) start={r.StartDistance:F3} " +
-                          $"end={r.EndDistance:F3} mean={r.MeanPathDistance:F3} pts={r.PointCount}");
-            else
-                Debug.Log($"[ARCWT-LAB] evaluation RETRY ({context}) {r.FailureReason}");
+        /// <summary>
+        /// Strip diacritics so accented pinyin degrades to ASCII ("yǒng" -> "yong") instead of
+        /// disappearing, on a font that lacks the combining forms.
+        /// </summary>
+        static string Fold(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            try
+            {
+                var decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+                var sb = new StringBuilder(decomposed.Length);
+                foreach (char ch in decomposed)
+                {
+                    if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) !=
+                        System.Globalization.UnicodeCategory.NonSpacingMark)
+                        sb.Append(ch);
+                }
+                return sb.ToString();
+            }
+            catch (System.Exception)
+            {
+                // Normalization is not guaranteed on every scripting backend; the raw string is
+                // still better than throwing inside a HUD refresh.
+                return text;
+            }
         }
 
         // ---- world-space canvas -----------------------------------------------------------

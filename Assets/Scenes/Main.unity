@@ -361,6 +361,7 @@ GameObject:
   - component: {fileID: 176074877}
   - component: {fileID: 176074883}
   - component: {fileID: 176074884}
+  - component: {fileID: 176074885}
   m_Layer: 0
   m_Name: ARCWT System
   m_TagString: Untagged
@@ -509,7 +510,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ARCWT.App::ARCWT.App.LabStatusPanel
   controller: {fileID: 176074878}
-  recorder: {fileID: 176074879}
   paper: {fileID: 2076330728}
   router: {fileID: 176074883}
   headAnchor: {fileID: 924304956}
@@ -518,6 +518,23 @@ MonoBehaviour:
   followSharpness: 5
   showInPcMode: 0
   refreshSeconds: 0.1
+--- !u!114 &176074885
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 176074876}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1de24e53c277661489c6369fbf823308, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ARCWT.App::ARCWT.App.AudioFeedback
+  controller: {fileID: 176074878}
+  audioEnabled: 1
+  volume: 0.5
+  suppressAutomaticCuesForPhysicalPen: 1
+  minSecondsBetweenCues: 0.08
 --- !u!1 &230061670
 GameObject:
   m_ObjectHideFlags: 0
@@ -1347,6 +1364,8 @@ MonoBehaviour:
   writeGuideAlpha: 0.14
   showMarkersInWrite: 1
   animateWatchStroke: 1
+  showCellOutline: 1
+  cellColor: {r: 0.35, g: 0.75, b: 1, a: 0.3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -19,6 +19,20 @@ namespace ARCWT.App
         /// <summary>Plain-language reason for the last rejected calibration, or null.</summary>
         public static string Error;
 
+        /// <summary>
+        /// Raised when a calibration solve succeeds and has been applied to the paper.
+        ///
+        /// The calibrator lives in ARCWT.XR, which may reference ARCWT.App but not the reverse,
+        /// so this is how App-side listeners (audio feedback) hear about it without App gaining
+        /// an XR dependency. Listeners must unsubscribe in OnDisable: this is static state and
+        /// the editor keeps it alive across play sessions when domain reload is disabled.
+        /// </summary>
+        public static event System.Action<Vector2> CalibrationSucceeded;
+
+        /// <summary>Called by the calibrator only after a solve has been applied.</summary>
+        public static void RaiseCalibrationSucceeded(Vector2 sizeMeters) =>
+            CalibrationSucceeded?.Invoke(sizeMeters);
+
         public static void Reset()
         {
             State = "Idle";
@@ -60,6 +74,21 @@ namespace ARCWT.App
         public IWritingInputSource ActiveSource => active;
 
         public string ActiveSourceName => active != null ? active.SourceName : "(none)";
+
+        /// <summary>
+        /// Fidelity of the routed source, defaulting to proxy when nothing is routed so the
+        /// honest answer is also the fallback answer.
+        /// </summary>
+        public WritingInputFidelity ActiveFidelity =>
+            active != null ? active.Fidelity : WritingInputFidelity.ProxyPointer;
+
+        /// <summary>
+        /// One line stating plainly what the writing input actually is. Shown in the headset so
+        /// an observer can never mistake a proxy demonstration for pen recognition.
+        /// </summary>
+        public string InputModeLabel => ActiveFidelity == WritingInputFidelity.PhysicalPenTracking
+            ? "PHYSICAL PEN TRACKING"
+            : "SIMULATED (controller ray) - not pen tracking";
 
         void OnEnable() => Apply();
 

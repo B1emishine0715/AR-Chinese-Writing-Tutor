@@ -95,10 +95,17 @@ namespace ARCWT.XR
                     rotation = localRotation;
                 }
 
-                cachedFromDevice = true;
-                PoseSourceLabel = "input system XR device";
-                HasPose = IsFinite(position) && IsFinite(rotation);
-                return HasPose;
+                // Only accept the device pose if it is actually usable. A controller that is
+                // present but idle, asleep or untracked reports a zero rotation, and taking that
+                // branch unconditionally would drop the pointer altogether - even though the rig
+                // anchor below is still being driven and would have served perfectly well.
+                if (IsFinite(position) && IsFinite(rotation))
+                {
+                    cachedFromDevice = true;
+                    PoseSourceLabel = "input system XR device";
+                    HasPose = true;
+                    return true;
+                }
             }
 
             if (anchorFallback != null)

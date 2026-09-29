@@ -51,12 +51,19 @@ namespace ARCWT.App
         [Tooltip("Animate the current stroke during Watch. Timing comes from TeachingController.")]
         [SerializeField] bool animateWatchStroke = true;
 
+        [Header("Writing cell")]
+        [Tooltip("Outline the character box. Gives the lab a visible reference for checking that " +
+                 "the guidance is square with the real sheet, and shows where to write.")]
+        [SerializeField] bool showCellOutline = true;
+
+        [SerializeField] Color cellColor = new Color(0.35f, 0.75f, 1f, 0.30f);
+
         readonly ICharacterLibrary library = new BuiltInCharacterLibrary();
         readonly List<LineRenderer> strokeLines = new List<LineRenderer>();
         readonly List<Vector2[]> smoothedStrokes = new List<Vector2[]>();
 
         Transform container;
-        LineRenderer startMarker, endMarker, runnerMarker, arrowMarker;
+        LineRenderer startMarker, endMarker, runnerMarker, arrowMarker, cellOutline;
         Material lineMaterial;
         CharacterDefinition character;
         PaperSurface subscribedPaper;
@@ -202,7 +209,7 @@ namespace ARCWT.App
         {
             strokeLines.Clear();
             smoothedStrokes.Clear();
-            startMarker = endMarker = runnerMarker = arrowMarker = null;
+            startMarker = endMarker = runnerMarker = arrowMarker = cellOutline = null;
 
             if (container != null)
             {
@@ -275,6 +282,36 @@ namespace ARCWT.App
 
             EnsureMarkers(markerWidth);
             UpdateMarkers(paper, current, complete, markerWidth);
+            UpdateCellOutline(paper, strokeWidth);
+        }
+
+        /// <summary>
+        /// A thin rectangle around the character box, in the same coordinate pipeline as the
+        /// strokes. Because it is derived from CharacterPlacement rather than drawn at a fixed
+        /// size, it is only square on the paper if the placement maths is right - which makes it
+        /// a usable alignment check against the physical sheet, not just decoration.
+        /// </summary>
+        void UpdateCellOutline(PaperSurface paper, float strokeWidth)
+        {
+            if (!showCellOutline)
+            {
+                if (cellOutline != null) cellOutline.gameObject.SetActive(false);
+                return;
+            }
+
+            if (cellOutline == null) cellOutline = CreateLine("Cell Outline");
+            cellOutline.gameObject.SetActive(true);
+            cellOutline.widthMultiplier = Mathf.Max(0.0003f, strokeWidth * 0.30f);
+            cellOutline.startColor = cellColor;
+            cellOutline.endColor = cellColor;
+
+            // Character-box corners (0,0)..(1,1) pushed through the normal conversion.
+            cellOutline.positionCount = 5;
+            cellOutline.SetPosition(0, LocalPoint(paper, new Vector2(0f, 0f)));
+            cellOutline.SetPosition(1, LocalPoint(paper, new Vector2(1f, 0f)));
+            cellOutline.SetPosition(2, LocalPoint(paper, new Vector2(1f, 1f)));
+            cellOutline.SetPosition(3, LocalPoint(paper, new Vector2(0f, 1f)));
+            cellOutline.SetPosition(4, LocalPoint(paper, new Vector2(0f, 0f)));
         }
 
         /// <summary>

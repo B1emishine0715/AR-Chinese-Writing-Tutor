@@ -37,6 +37,8 @@ namespace ARCWT.App
             if (keyboard.rKey.wasPressedThisFrame) controller.RetryPhase();
             if (keyboard.tKey.wasPressedThisFrame) controller.RestartCharacter();
             if (keyboard.nKey.wasPressedThisFrame) controller.SkipPhase();
+            // G mirrors the right-stick click in XR: replay the demonstration for this stroke.
+            if (keyboard.gKey.wasPressedThisFrame) controller.ReplayGuidance();
 
             // 1-5 pick a character from the library, in teaching order.
             if (keyboard.digit1Key.wasPressedThisFrame) controller.SelectCharacterAt(0);
@@ -68,6 +70,9 @@ namespace ARCWT.App
             }
 
             Line($"input source   : {ActiveInputSourceName()}");
+            // Stated on the PC HUD as well, so a screen recording of a desk demo is no more
+            // able to imply pen recognition than the in-headset panel is.
+            Line($"input mode     : {(router != null ? router.InputModeLabel : "SIMULATED (proxy pointer)")}");
 
             if (PcDevelopmentMode.EditorXrRequested)
             {
@@ -112,7 +117,7 @@ namespace ARCWT.App
                     Line($"reason         : {controller.LastResult.FailureReason}");
             }
 
-            Line("keys           : 1-5 character   R retry   T restart   N skip   F1 hide");
+            Line("keys           : 1-5 character   R retry   G replay   T restart   N skip   F1 hide");
 
             GUILayout.EndArea();
 

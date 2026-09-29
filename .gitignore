@@ -14,6 +14,13 @@
 # Asset meta data should only be ignored when the corresponding asset is also ignored
 !/[Aa]ssets/**/*.meta
 
+# Written by com.unity.xr.openxr on entering play mode and on build. Regenerated every time,
+# empty unless the project defines OpenXR Input Action Maps (it does not), so committing it
+# would only produce churn. The StreamingAssets copy is recreated by the build that needs it.
+/RuntimeActionBindings.json
+/[Aa]ssets/[Ss]treaming[Aa]ssets/RuntimeActionBindings.json
+/[Aa]ssets/[Ss]treaming[Aa]ssets/RuntimeActionBindings.json.meta
+
 # Meta XR Operator API layer (Windows, Editor XR only). Copied into the project by
 # Meta > Meta XR Simulator > Activate and byte-identical to the DLL shipped inside
 # com.meta.xr.sdk.core, so each machine regenerates it rather than committing a 7 MB

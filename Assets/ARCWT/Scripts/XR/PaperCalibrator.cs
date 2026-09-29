@@ -233,6 +233,10 @@ namespace ARCWT.XR
             Debug.Log($"[ARCWT-LAB] calibration succeeded: width {result.WidthMeters:F3} m, " +
                       $"height {result.HeightMeters:F3} m");
             PublishStatus();
+
+            // After PublishStatus, so any listener that reads the published size sees the new one.
+            PaperCalibrationStatus.RaiseCalibrationSucceeded(
+                new Vector2(result.WidthMeters, result.HeightMeters));
             return result;
         }
 

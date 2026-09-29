@@ -63,6 +63,22 @@ namespace ARCWT.Teaching
         public int StrokeCount => character?.StrokeCount ?? 0;
         public bool IsComplete => Phase == TeachingPhase.Complete;
 
+        /// <summary>
+        /// Fidelity of whatever is currently feeding the recorder. Defaults to the proxy value
+        /// when no source is attached: claiming real pen tracking must never be the fallback.
+        /// </summary>
+        public WritingInputFidelity InputFidelity =>
+            recorder != null && recorder.Source != null
+                ? recorder.Source.Fidelity
+                : WritingInputFidelity.ProxyPointer;
+
+        /// <summary>
+        /// True when the active input actually measures the physical pen. False for every
+        /// implementation in this build.
+        /// </summary>
+        public bool HasPhysicalPenTracking =>
+            InputFidelity == WritingInputFidelity.PhysicalPenTracking;
+
         /// <summary>Strokes already finished, i.e. drawn in the subdued completed style.</summary>
         public int CompletedStrokeCount =>
             Phase == TeachingPhase.Complete ? StrokeCount : CurrentStrokeIndex;
@@ -87,6 +103,19 @@ namespace ARCWT.Teaching
 
         /// <summary>Raised whenever visible state changes, so renderers and the HUD can refresh.</summary>
         public event Action<TeachingController> Changed;
+
+        /// <summary>
+        /// Raised exactly once per EVALUATED attempt, carrying the verdict together with the
+        /// phase and stroke the attempt was made against.
+        ///
+        /// Listeners get the pre-transition context, so they never have to reconstruct "what was
+        /// the learner actually doing" by diffing state after the state machine has already
+        /// advanced. Attempts ignored during Watch/Complete do not raise this.
+        /// </summary>
+        public event Action<AttemptRecord> AttemptEvaluated;
+
+        /// <summary>Raised once when the final stroke passes and the character is finished.</summary>
+        public event Action<CharacterDefinition> CharacterCompleted;
 
         void Awake() => LoadCharacter(glyph);
 
@@ -208,6 +237,7 @@ namespace ARCWT.Teaching
             phaseClock = 0f;
             AttemptsThisPhase = 0;
             Changed?.Invoke(this);
+            CharacterCompleted?.Invoke(character);
         }
 
         // ---- attempts ----------------------------------------------------------------------
@@ -255,17 +285,25 @@ namespace ARCWT.Teaching
             AttemptsThisPhase++;
             inkHoldTimer = feedbackHoldSeconds;
 
+            // Captured before the transitions below move the state machine on, so listeners see
+            // the attempt as it was made rather than where it landed.
+            var record = new AttemptRecord(result, Phase, CurrentStrokeIndex, StrokeCount, glyph,
+                                           InputFidelity);
+
+            LastOutcome = result.Passed ? AttemptOutcome.Passed : AttemptOutcome.Failed;
+
+            // Raised BEFORE the transition, so the events arrive in the order they happened:
+            // the verdict for this stroke, and only then any character-completion that the
+            // verdict caused. Listeners never need the controller's live state here because the
+            // record already carries the attempt's full context.
+            AttemptEvaluated?.Invoke(record);
+
             if (result.Passed)
             {
-                LastOutcome = AttemptOutcome.Passed;
                 if (Phase == TeachingPhase.Trace) EnterWrite();
                 else CompleteStroke();
             }
-            else
-            {
-                LastOutcome = AttemptOutcome.Failed;
-                Changed?.Invoke(this);
-            }
+            else Changed?.Invoke(this);
 
             return result;
         }
@@ -287,6 +325,22 @@ namespace ARCWT.Teaching
                 case TeachingPhase.Write: EnterWrite(); break;
                 default: Changed?.Invoke(this); break;
             }
+        }
+
+        /// <summary>
+        /// Replay the demonstration for the stroke the learner is on, from whatever phase they
+        /// are in, then continue Watch -> Trace -> Write as usual.
+        ///
+        /// Distinct from <see cref="RetryPhase"/>: retry repeats the learner's turn, replay
+        /// repeats the teacher's. Stroke index and character are untouched.
+        /// </summary>
+        public void ReplayGuidance()
+        {
+            if (character == null || Phase == TeachingPhase.Complete) return;
+            inkHoldTimer = 0f;
+            ClearAttemptInk();
+            ClearFeedback();
+            EnterWatch();
         }
 
         /// <summary>Development skip: Watch -> Trace -> Write -> stroke complete.</summary>
