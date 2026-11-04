@@ -144,7 +144,10 @@ namespace ARCWT.EditorTools
             public event Action<Vector2> PointerDown;
             public event Action<Vector2> PointerMoved;
             public event Action PointerUp;
-            public void Touch() { PointerDown?.Invoke(Vector2.zero); PointerMoved?.Invoke(Vector2.zero); PointerUp?.Invoke(); }
+            public void Press(Vector2 point) => PointerDown?.Invoke(point);
+            public void Move(Vector2 point) => PointerMoved?.Invoke(point);
+            public void Release() => PointerUp?.Invoke();
+            public void Touch() { Press(Vector2.zero); Move(Vector2.zero); Release(); }
         }
 
         static Fixture NewFixture(string glyph)
@@ -188,8 +191,8 @@ namespace ARCWT.EditorTools
         /// The target stroke traced exactly, in normalized PAPER coordinates.
         ///
         /// Densified to ~32 samples rather than replaying the authored control points: a real
-        /// recorder samples continuously, and some authored strokes (永's opening 点 has three
-        /// points) are shorter than StrokeTolerances.minPointCount, which would make a faithful
+        /// recorder samples continuously, and sparse source paths can have fewer points
+        /// than StrokeTolerances.minPointCount, which would make a faithful
         /// trace fail for a reason no learner could ever hit.
         /// </summary>
         static List<Vector2> PerfectStroke(Fixture f)
@@ -236,6 +239,7 @@ namespace ARCWT.EditorTools
             yield return null;
 
             ReplayGuidance();
+            ControlRecovery();
             yield return null;
 
             Fidelity();
@@ -255,6 +259,145 @@ namespace ARCWT.EditorTools
 
             TeachingRegression();
             yield return null;
+
+            PointerFeedback();
+            yield return null;
+
+            CharacterAudit();
+            yield return null;
+        }
+
+        static void CharacterAudit()
+        {
+            const string g = "J. character audit";
+            var library = new BuiltInCharacterLibrary();
+            Equal(g, "library contains five characters", 5, library.Count);
+            var expectedNames = new[] { "横", "横|竖", "横|撇|捺", "横|竖|撇|捺", "点|横折钩|横撇|撇|捺" };
+            var smooth = typeof(StrokeGuideRenderer).GetMethod("Smooth", BindingFlags.NonPublic | BindingFlags.Static);
+            for (int c = 0; c < library.Count; c++)
+            {
+                library.TryGetAt(c, out var character);
+                var names = expectedNames[c].Split('|');
+                Equal(g, character.Glyph + " stroke count", names.Length, character.StrokeCount);
+                var f = NewFixture(character.Glyph);
+                try
+                {
+                    for (int i = 0; i < character.StrokeCount; i++)
+                    {
+                        var stroke = character.Strokes[i];
+                        string label = character.Glyph + " stroke " + (i + 1);
+                        Equal(g, label + " name/order", names[i], stroke.Name.Split(' ')[0]);
+                        bool inBounds = true;
+                        foreach (var p in stroke.Points)
+                            inBounds &= p.x >= 0f && p.x <= 1f && p.y >= 0f && p.y <= 1f;
+                        Check(g, label + " stays inside square character box", inBounds);
+
+                        // A learner following the displayed guide must be graded against that
+                        // same path. In particular, folds/hooks must not acquire spline loops.
+                        var displayed = (Vector2[])smooth.Invoke(null, new object[] { stroke.Points, 6 });
+                        bool followsPolyline = true;
+                        foreach (var p in displayed)
+                        {
+                            float best = float.PositiveInfinity;
+                            for (int j = 1; j < stroke.PointCount; j++)
+                            {
+                                var a = stroke.Points[j - 1];
+                                var delta = stroke.Points[j] - a;
+                                float t = delta.sqrMagnitude == 0f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, delta) / delta.sqrMagnitude);
+                                best = Mathf.Min(best, Vector2.Distance(p, a + t * delta));
+                            }
+                            followsPolyline &= best < 0.00001f;
+                        }
+                        Check(g, label + " guide preserves reference folds", followsPolyline);
+                        Check(g, label + " displayed guide is accepted", StrokeEvaluator.Evaluate(stroke.Points, displayed, null).Passed);
+                        Array.Reverse(displayed);
+                        Check(g, label + " reverse direction is rejected", !StrokeEvaluator.Evaluate(stroke.Points, displayed, null).Passed);
+
+                        Advance(f);
+                        Check(g, label + " TRACE advances to WRITE", f.Controller.SubmitStroke(PerfectStroke(f)).Passed && f.Controller.Phase == TeachingPhase.Write);
+                        Check(g, label + " WRITE passes", f.Controller.SubmitStroke(PerfectStroke(f)).Passed);
+                    }
+                    Check(g, character.Glyph + " completes all strokes", f.Controller.IsComplete);
+                }
+                finally { UnityEngine.Object.DestroyImmediate(f.Root); }
+            }
+
+            library.TryGet(BuiltInCharacterLibrary.Yong, out var yong);
+            var second = yong.Strokes[1];
+            float low = 1f, right = 0f;
+            foreach (var p in second.Points) { low = Mathf.Min(low, p.y); right = Mathf.Max(right, p.x); }
+            Check(g, "永 second stroke combines horizontal, vertical and rising left hook",
+                right > second.Start.x + 0.1f && second.Start.y - low > 0.4f &&
+                second.End.x < right - 0.1f && second.End.y > low + 0.03f);
+            var third = yong.Strokes[2];
+            Check(g, "永 third stroke is the independent left horizontal-falling stroke",
+                third.Start.x < 0.25f && third.End.x < 0.25f && third.Start.y - third.End.y > 0.25f);
+            var fourth = yong.Strokes[3];
+            Check(g, "永 fourth stroke falls from upper right towards centre",
+                fourth.Start.x > 0.65f && fourth.End.x > 0.5f && fourth.Start.x > fourth.End.x && fourth.Start.y > fourth.End.y);
+        }
+
+        sealed class FeedbackPointer : IXrPointer
+        {
+            public string Description => "test pointer";
+            public bool IsPressed => false;
+            public bool Tracked = true;
+            public Vector3 Position;
+            public Quaternion Rotation = Quaternion.identity;
+            public bool TryGetPose(out Vector3 position, out Quaternion rotation)
+            {
+                position = Position;
+                rotation = Rotation;
+                return Tracked;
+            }
+        }
+
+        static void PointerFeedback()
+        {
+            const string g = "I. visible pointer";
+            var f = NewFixture(BuiltInCharacterLibrary.Yi);
+            var go = new GameObject("Pointer feedback test");
+            try
+            {
+                f.Paper.transform.position = new Vector3(100f, 100f, 100f);
+                var collider = f.Paper.gameObject.AddComponent<BoxCollider>();
+                collider.size = new Vector3(0.21f, 0.297f, 0.002f);
+                var pointer = new FeedbackPointer { Position = new Vector3(100f, 100f, 99f) };
+                var writing = go.AddComponent<XrWritingInputSource>();
+                writing.Configure(f.Paper, pointer);
+                var calibrator = go.AddComponent<PaperCalibrator>();
+                var feedback = go.AddComponent<XrDeviceFeedback>();
+                Physics.SyncTransforms();
+                var update = typeof(XrWritingInputSource).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                var draw = typeof(XrDeviceFeedback).GetMethod("DrawPointer", BindingFlags.NonPublic | BindingFlags.Instance);
+                update.Invoke(writing, null);
+                draw.Invoke(feedback, new object[] { false });
+                var beam = GetField<LineRenderer>(feedback, "beam");
+                var dot = GetField<LineRenderer>(feedback, "dot");
+                Check(g, "ray is visible before trigger press", beam != null && beam.enabled);
+                Check(g, "target is visible", dot != null && dot.enabled);
+                Check(g, "visible ray ends at writing intersection", writing.HasValidPoint &&
+                    Vector3.Distance(beam.GetPosition(1), writing.LastWorldPoint) < 0.0001f);
+                Check(g, "aim visuals do not intercept raycasts", feedback.GetComponentsInChildren<Collider>().Length == 0);
+
+                calibrator.StartCalibration();
+                pointer.Rotation = Quaternion.Euler(0f, 90f, 0f);
+                update.Invoke(writing, null);
+                draw.Invoke(feedback, new object[] { false });
+                var preview = calibrator.GetCapturePreview(writing.CurrentRay, out var surfaceHit);
+                Check(g, "empty space is not reported as a surface", !surfaceHit);
+                Check(g, "calibration ray uses the actual capture target", Vector3.Distance(beam.GetPosition(1), preview) < 0.0001f);
+
+                pointer.Tracked = false;
+                update.Invoke(writing, null);
+                draw.Invoke(feedback, new object[] { false });
+                Check(g, "tracking loss hides ray and target", !beam.enabled && !dot.enabled);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(f.Root);
+            }
         }
 
         // A. events ---------------------------------------------------------------------------
@@ -343,7 +486,7 @@ namespace ARCWT.EditorTools
             f.Controller.ReplayGuidance();
             Equal(g, "replay from Trace returns to Watch", TeachingPhase.Watch, f.Controller.Phase);
 
-            // Complete the character, then confirm replay is inert.
+            // Complete the character, then replay it from the first stroke.
             for (int i = 0; i < 20 && f.Controller.Phase != TeachingPhase.Complete; i++)
             {
                 Advance(f);
@@ -351,8 +494,96 @@ namespace ARCWT.EditorTools
             }
             Equal(g, "character complete", TeachingPhase.Complete, f.Controller.Phase);
             f.Controller.ReplayGuidance();
-            Equal(g, "replay is a no-op once complete", TeachingPhase.Complete, f.Controller.Phase);
+            Equal(g, "completed replay restarts Watch", TeachingPhase.Watch, f.Controller.Phase);
+            Equal(g, "completed replay starts at first stroke", 0, f.Controller.CurrentStrokeIndex);
+            Equal(g, "completed replay keeps the glyph", BuiltInCharacterLibrary.Mu, f.Controller.Glyph);
+            Equal(g, "completed replay clears progress", 0, f.Controller.CompletedStrokeCount);
 
+            UnityEngine.Object.DestroyImmediate(f.Root);
+        }
+
+        static void ControlRecovery()
+        {
+            const string g = "K. control recovery";
+            var f = NewFixture(BuiltInCharacterLibrary.Yong);
+            var controls = f.Root.AddComponent<XrLabControls>();
+            controls.Configure(null, f.Controller);
+            f.Paper.transform.position = new Vector3(1f, 2f, 3f);
+            f.Paper.SetSize(0.27f, 0.32f);
+            for (int i = 0; i < 20 && !f.Controller.IsComplete; i++)
+            {
+                Advance(f);
+                f.Recorder.SubmitTrajectory(PerfectStroke(f));
+            }
+            Check(g, "fixture completes the whole character", f.Controller.IsComplete);
+            var panel = f.Root.AddComponent<LabStatusPanel>();
+            SetField(panel, "controller", f.Controller);
+            SetField(panel, "showInPcMode", true);
+            panel.Refresh();
+            Check(g, "completion panel explains B restart", panel.CurrentText.Contains("B restart character"));
+            controls.ProcessButtons(false, true, false, false);
+            Equal(g, "B after Complete starts Watch", TeachingPhase.Watch, f.Controller.Phase);
+            Equal(g, "B restarts first stroke", 0, f.Controller.CurrentStrokeIndex);
+            Equal(g, "B keeps the completed glyph", BuiltInCharacterLibrary.Yong, f.Controller.Glyph);
+            Equal(g, "B clears completion progress", 0, f.Controller.CompletedStrokeCount);
+            Equal(g, "B clears verdict", AttemptOutcome.None, f.Controller.LastOutcome);
+            Equal(g, "B clears attempt count", 0, f.Controller.AttemptsThisPhase);
+            Equal(g, "B clears ink", 0, f.Controller.LastAttemptPaper.Count);
+            Check(g, "B preserves calibrated paper pose", f.Paper.transform.position == new Vector3(1f, 2f, 3f));
+            Check(g, "B preserves calibrated paper size", Mathf.Approximately(f.Paper.WidthMeters, 0.27f)
+                  && Mathf.Approximately(f.Paper.HeightMeters, 0.32f));
+            Advance(f);
+            f.Recorder.SubmitTrajectory(WrongStroke());
+            controls.ProcessButtons(false, true, false, false);
+            Equal(g, "held B does not clear a new attempt", 1, f.Controller.AttemptsThisPhase);
+            controls.ProcessButtons(false, false, false, false);
+            controls.ProcessButtons(false, true, false, false);
+            Equal(g, "fresh B resets attempt count", 0, f.Controller.AttemptsThisPhase);
+            Equal(g, "B in Trace stays in Trace", TeachingPhase.Trace, f.Controller.Phase);
+            f.Recorder.SubmitTrajectory(PerfectStroke(f));
+            f.Controller.RetryPhase();
+            Equal(g, "B in Write stays in Write", TeachingPhase.Write, f.Controller.Phase);
+
+            // A held trigger must never submit the old stroke after a lesson control.
+            int evaluations = 0;
+            f.Controller.AttemptEvaluated += _ => evaluations++;
+            Action[] actions = {
+                () => f.Controller.RetryPhase(),
+                () => f.Controller.ReplayGuidance(),
+                () => f.Controller.LoadCharacter(BuiltInCharacterLibrary.Shi),
+                () => f.Controller.RestartCharacter(),
+                () => f.Controller.SkipPhase()
+            };
+            string[] names = { "retry", "replay", "change character", "restart", "skip" };
+            for (int i = 0; i < actions.Length; i++)
+            {
+                f.Controller.RestartCharacter();
+                Advance(f);
+                f.Source.Press(Vector2.zero);
+                f.Source.Move(Vector2.one);
+                Check(g, names[i] + " begins with a live stroke", f.Recorder.IsRecording);
+                actions[i]();
+                Check(g, names[i] + " cancels recording", !f.Recorder.IsRecording && f.Recorder.PointCount == 0);
+                Advance(f);
+                int before = evaluations;
+                f.Source.Move(Vector2.one);
+                f.Source.Release();
+                Equal(g, names[i] + " release does not evaluate cancelled ink", before, evaluations);
+                f.Source.Touch();
+                Equal(g, names[i] + " accepts the next fresh trigger", before + 1, evaluations);
+            }
+
+            controls.ProcessButtons(false, false, false, false);
+            f.Controller.SelectCharacterAt(0);
+            controls.ProcessButtons(false, false, true, false);
+            Equal(g, "X wraps first to last", BuiltInCharacterLibrary.Yong, f.Controller.Glyph);
+            controls.ProcessButtons(false, false, true, false);
+            Equal(g, "held X does not skip characters", BuiltInCharacterLibrary.Yong, f.Controller.Glyph);
+            controls.ProcessButtons(false, false, false, false);
+            controls.ProcessButtons(false, false, false, true);
+            Equal(g, "Y wraps last to first", BuiltInCharacterLibrary.Yi, f.Controller.Glyph);
+            controls.ProcessButtons(false, false, false, true);
+            Equal(g, "held Y does not skip characters", BuiltInCharacterLibrary.Yi, f.Controller.Glyph);
             UnityEngine.Object.DestroyImmediate(f.Root);
         }
 

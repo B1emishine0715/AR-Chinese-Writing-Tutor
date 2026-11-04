@@ -1,0 +1,97 @@
+# AR Chinese Writing Tutor
+
+A standalone Quest 3 passthrough AR prototype for guided Chinese character
+practice. Built with Unity **6000.6.0f1**, OpenXR and C#; Android ARM64.
+
+## Current prototype
+
+This branch contains the source used for the **0.8** Quest prototype tested in
+October 2026. Writing uses a controller ray as a proxy: real-pen tracking, ink
+recognition and automatic paper detection are not implemented.
+
+The latest changes include:
+
+- A continuous right-controller aiming ray and target, with tracking status,
+  button counts and application version shown in the headset panel.
+- A hidden opaque paper backdrop in XR, preserving the writing collider and
+  guides while keeping the real hand and paper visible. Guide strokes can still
+  overlay the hand; this is not depth-based occlusion.
+- Corrected ordered reference paths for **一、十、大、木、永** (15 strokes),
+  with the displayed guide and evaluator using the same geometry.
+- B retry and stick replay after character completion, plus cancellation of
+  unfinished strokes when changing lessons or retrying.
+- Regression checks and historical headset verification notes.
+
+## Quest controls
+
+| Control | Action |
+| --- | --- |
+| Right A | Start/restart three-corner calibration |
+| Right trigger during calibration | Capture top-left, top-right, then bottom-left |
+| Right trigger during practice | Hold to draw; release to submit |
+| Right B | Retry the phase; restart the character after COMPLETE |
+| Right-stick click | Replay guidance; restart the demonstration after COMPLETE |
+| Left X / Y | Previous / next character |
+
+Practice progresses through WATCH, TRACE and WRITE for each stroke, then
+COMPLETE. Calibration uses Unity colliders or a fallback point 0.6 m along the
+ray; physical paper alignment accuracy has not been established. Intermittent
+controller tracking loss remains a known limitation.
+
+## Open and verify
+
+Open this directory in Unity 6000.6.0f1 and use `Assets/Scenes/Main.unity`.
+Install the editor's Android Build Support, SDK/NDK and OpenJDK modules for Quest
+builds. From the repository root on macOS, run the existing play-mode suite:
+
+```sh
+mkdir -p Logs
+ARCWT_M4_REPORT="$PWD/Logs/M4-verification.txt" \
+  /Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity \
+  -batchmode -projectPath "$PWD" \
+  -executeMethod ARCWT.EditorTools.M4Check.Run \
+  -logFile "$PWD/Logs/M4-editor.log"
+```
+
+The suite exits when finished; do not add `-quit`. It covers software behavior,
+not headset rendering, physical alignment or learning effectiveness.
+
+To build with the identity of the tested 0.8 application, explicitly set the
+overrides below; the build helper's defaults still refer to an older lab build:
+
+```sh
+mkdir -p Logs Builds/Quest
+ARCWT_APPLICATION_ID=com.gatech.archinesewritingtutor.inputtest \
+ARCWT_PRODUCT_NAME='AR Chinese Input Test' \
+ARCWT_VERSION=0.8 \
+ARCWT_APK_PATH=Builds/Quest/ARCWT-InputTest-0.8.apk \
+ARCWT_REPORT=Logs/quest-build.txt \
+  /Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity \
+  -batchmode -projectPath "$PWD" -buildTarget Android \
+  -executeMethod ARCWT.EditorTools.LabBuild.BuildQuest \
+  -logFile "$PWD/Logs/quest-build-editor.log"
+```
+
+This creates an APK locally; no APK is distributed in this source commit.
+Application identity and version settings are restored after the build.
+
+## Evidence and data provenance
+
+- [Controller aiming and paper visibility](QUEST_INPUT_TEST.md): historical 0.6
+  checks and headset observations.
+- [Character audit](CHARACTER_AUDIT.md): historical 0.7 checks, reference sources
+  and the correction to 永.
+- [Control recovery](CONTROL_RECOVERY_CHECK.md): 0.8 checks and physical
+  completion-to-retry verification.
+- [Technical pillar evidence](TECHNICAL_PILLAR_EVIDENCE.md): earlier milestone
+  documentation; consult the newer notes above for subsequent changes.
+
+The notes reference local `Logs/` and `Builds/` artifacts, which are intentionally
+excluded from Git along with Unity caches. Dates and version numbers in these
+notes describe their original verification rounds.
+
+The five original Hanzi Writer Data files, pinned upstream revision, Arphic
+Public License and derived source are included in
+[`Assets/StreamingAssets/HanziWriterData`](Assets/StreamingAssets/HanziWriterData/README.txt).
+Regenerate the reference paths with `python3 Tools/import_character_medians.py`.
+The data license applies to the font-derived data, not independent application code.

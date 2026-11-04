@@ -79,9 +79,22 @@ namespace ARCWT.XR
             rotation = default;
 
             var device = ResolveDevice();
+            var tracked = device?.TryGetChildControl<ButtonControl>("isTracked");
+            if (tracked != null && !tracked.isPressed)
+            {
+                HasPose = false;
+                cachedFromDevice = false;
+                PoseSourceLabel = "controller not tracked";
+                return false;
+            }
+            // OpenXR aim pose is the pointing direction; grip pose is the held handle.
+            string positionPath = device?.TryGetChildControl<Vector3Control>("pointerPosition") != null
+                ? "pointerPosition" : "devicePosition";
+            string rotationPath = device?.TryGetChildControl<QuaternionControl>("pointerRotation") != null
+                ? "pointerRotation" : "deviceRotation";
             if (device != null &&
-                TryReadControl<Vector3Control>(device, "devicePosition", out var localPosition) &&
-                TryReadControl<QuaternionControl>(device, "deviceRotation", out var localRotation))
+                TryReadControl<Vector3Control>(device, positionPath, out var localPosition) &&
+                TryReadControl<QuaternionControl>(device, rotationPath, out var localRotation))
             {
                 var origin = trackingSpace != null ? trackingSpace : transform.parent;
                 if (origin != null)
@@ -108,7 +121,11 @@ namespace ARCWT.XR
                 }
             }
 
-            if (anchorFallback != null)
+            var node = hand == Handedness.Right ? UnityEngine.XR.XRNode.RightHand : UnityEngine.XR.XRNode.LeftHand;
+            var nativeDevice = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+            bool nativeTracked = nativeDevice.isValid &&
+                nativeDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out var isTracked) && isTracked;
+            if (anchorFallback != null && nativeTracked)
             {
                 position = anchorFallback.position;
                 rotation = anchorFallback.rotation;

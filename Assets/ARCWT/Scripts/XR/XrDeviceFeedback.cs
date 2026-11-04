@@ -1,0 +1,172 @@
+using System.Text;
+using ARCWT.App;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+
+namespace ARCWT.XR
+{
+    /// <summary>Visible aiming and on-device evidence of the input actually received.</summary>
+    [DisallowMultipleComponent]
+    public sealed class XrDeviceFeedback : MonoBehaviour
+    {
+        XrWritingInputSource source;
+        PaperCalibrator calibrator;
+        LineRenderer beam, dot;
+        Material material;
+        bool aHeld, bHeld, triggerHeld;
+        int aCount, bCount, triggerCount;
+        string lastDevices;
+        float nextSnapshot;
+
+        void Awake()
+        {
+            source = GetComponent<XrWritingInputSource>();
+            calibrator = GetComponent<PaperCalibrator>();
+        }
+
+        void OnEnable()
+        {
+            lastDevices = null;
+            Debug.Log($"[ARCWT-INPUT] feedback enabled, version={Application.version}");
+        }
+
+        void OnApplicationFocus(bool focused) =>
+            Debug.Log($"[ARCWT-INPUT] application focus={focused}");
+
+        void OnApplicationPause(bool paused) =>
+            Debug.Log($"[ARCWT-INPUT] application paused={paused}");
+
+        void LateUpdate()
+        {
+            if (PcDevelopmentMode.Current == ExecutionMode.PcDevelopment) return;
+            var right = XrControllerPointer.FindController(true, true);
+            bool a = XrControllerPointer.IsButtonPressed(right, "primaryButton");
+            bool b = XrControllerPointer.IsButtonPressed(right, "secondaryButton");
+            bool trigger = source != null && source.Pointer != null && source.Pointer.IsPressed;
+            Count(a, ref aHeld, ref aCount, "A");
+            Count(b, ref bHeld, ref bCount, "B");
+            Count(trigger, ref triggerHeld, ref triggerCount, "Trigger");
+            ControllerStatus.Summary = right == null ? "Right controller: NOT FOUND"
+                : source != null && source.HasPose ? "Right controller: TRACKED"
+                : "Right controller: NOT TRACKED";
+            ControllerStatus.Buttons = $"A:{aCount}  B:{bCount}  Trigger:{triggerCount}";
+
+            if (Time.unscaledTime >= nextSnapshot)
+            {
+                nextSnapshot = Time.unscaledTime + 2f;
+                Snapshot(right);
+            }
+            DrawPointer(trigger);
+        }
+
+        static void Count(bool pressed, ref bool held, ref int count, string name)
+        {
+            if (pressed && !held)
+            {
+                count++;
+                Debug.Log($"[ARCWT-INPUT] {name} down, count={count}");
+            }
+            held = pressed;
+        }
+
+        void Snapshot(InputDevice right)
+        {
+            var sb = new StringBuilder();
+            foreach (var d in InputSystem.devices)
+            {
+                sb.Append(d.deviceId).Append(':').Append(d.layout).Append('[')
+                  .Append(string.Join(",", d.usages)).Append("] enabled=").Append(d.enabled)
+                  .Append(" A=").Append(d.TryGetChildControl<ButtonControl>("primaryButton") != null)
+                  .Append(" trigger=").Append(d.TryGetChildControl<AxisControl>("trigger") != null)
+                  .Append("; ");
+            }
+            sb.Append("selectedRight=").Append(right?.deviceId.ToString() ?? "NONE");
+            string devices = sb.ToString();
+            if (devices != lastDevices)
+            {
+                Debug.Log("[ARCWT-INPUT] devices: " + devices);
+                lastDevices = devices;
+            }
+            // Comparing APIs distinguishes layout selection from runtime delivery problems.
+            if (Debug.isDebugBuild)
+            {
+                var native = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
+                native.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primaryButton, out var nativeA);
+                native.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trigger, out var nativeTrigger);
+                float trigger = right?.TryGetChildControl<AxisControl>("trigger")?.ReadValue() ?? 0f;
+                Debug.Log($"[ARCWT-INPUT] sample focus={Application.isFocused} right={right?.layout ?? "NONE"} " +
+                    $"A={aHeld} trigger={trigger:F2} pose={source != null && source.HasPose} " +
+                    $"nativeValid={native.isValid} nativeA={nativeA} nativeTrigger={nativeTrigger:F2}");
+            }
+        }
+
+        void DrawPointer(bool pressed)
+        {
+            bool visible = source != null && source.enabled && source.HasPose;
+            if (!visible)
+            {
+                if (beam != null) beam.enabled = false;
+                if (dot != null) dot.enabled = false;
+                return;
+            }
+            EnsureVisuals();
+            if (beam == null) return;
+            var ray = source.CurrentRay;
+            bool calibrating = calibrator != null && calibrator.IsCalibrating;
+            Vector3 target;
+            bool surfaceHit;
+            if (calibrating) target = calibrator.GetCapturePreview(ray, out surfaceHit);
+            else
+            {
+                surfaceHit = source.HasValidPoint;
+                target = surfaceHit ? source.LastWorldPoint : ray.GetPoint(0.6f);
+            }
+            var color = pressed ? Color.white : surfaceHit ? Color.cyan : new Color(1f, 0.65f, 0.1f);
+            beam.enabled = dot.enabled = true;
+            beam.startColor = beam.endColor = color;
+            dot.startColor = dot.endColor = color;
+            beam.SetPosition(0, ray.origin);
+            beam.SetPosition(1, target);
+            // A short rounded line makes a dot without adding a collider to the raycast scene.
+            var marker = target - ray.direction * 0.003f;
+            dot.SetPosition(0, marker);
+            dot.SetPosition(1, marker + Vector3.up * 0.0002f);
+        }
+
+        void EnsureVisuals()
+        {
+            if (beam != null) return;
+            var shader = Shader.Find("Sprites/Default");
+            if (shader == null) return;
+            material = new Material(shader) { hideFlags = HideFlags.DontSave };
+            beam = MakeLine("Controller aim", 0.0025f);
+            dot = MakeLine("Controller target", 0.009f);
+        }
+
+        LineRenderer MakeLine(string name, float width)
+        {
+            var go = new GameObject(name) { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.sharedMaterial = material;
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            line.widthMultiplier = width;
+            line.numCapVertices = 6;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            return line;
+        }
+
+        void OnDisable()
+        {
+            if (beam != null) Destroy(beam.gameObject);
+            if (dot != null) Destroy(dot.gameObject);
+            if (material != null) Destroy(material);
+            beam = dot = null;
+            material = null;
+            ControllerStatus.Summary = "Controller feedback inactive";
+        }
+    }
+}

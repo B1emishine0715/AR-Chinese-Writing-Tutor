@@ -41,7 +41,7 @@ namespace ARCWT.App
         [SerializeField] float refreshSeconds = 0.1f;
 
         const float CanvasWidthUnits = 700f;
-        const float CanvasHeightUnits = 460f;
+        const float CanvasHeightUnits = 560f;
 
         Transform root;
         Text label;
@@ -121,13 +121,17 @@ namespace ARCWT.App
         {
             var sb = new StringBuilder(320);
 
-            sb.Append("ARCWT   Mode: ").Append(PcDevelopmentMode.Current).Append('\n');
+            sb.Append("ARCWT ").Append(Application.version).Append("   Mode: ")
+              .Append(PcDevelopmentMode.Current).Append('\n');
 
             // Stated before anything else on the panel: an observer must not be able to watch a
             // PASS appear and conclude the system recognized a real pen stroke.
             sb.Append("Input: ")
               .Append(router != null ? router.InputModeLabel : "SIMULATED (controller ray) - not pen tracking")
               .Append('\n');
+
+            sb.Append(ControllerStatus.Summary).Append('\n');
+            sb.Append("Press counts: ").Append(ControllerStatus.Buttons).Append('\n');
 
             sb.Append("Calibration: ")
               .Append(PaperCalibrationStatus.Calibrated ? "Ready" : PaperCalibrationStatus.Detail)
@@ -165,7 +169,9 @@ namespace ARCWT.App
             }
             else sb.Append("Character: (none)\n");
 
-            sb.Append("A calibrate  B retry  X/Y character\nTrigger write  Stick replay demo");
+            sb.Append(controller != null && controller.IsComplete
+                ? "A calibrate  B restart character\nX/Y character  Stick replay character"
+                : "A calibrate  B retry  X/Y character\nTrigger write  Stick replay demo");
             return sb.ToString();
         }
 

@@ -143,10 +143,14 @@ namespace ARCWT.XR
         };
 
         Vector3 ResolveCapturePoint(Vector3 position, Quaternion rotation)
+            => GetCapturePreview(new Ray(position, rotation * Vector3.forward), out _);
+
+        // The visible target and captured point must use exactly the same calculation.
+        public Vector3 GetCapturePreview(Ray ray, out bool surfaceHit)
         {
-            var ray = new Ray(position, rotation * Vector3.forward);
-            if (Physics.Raycast(ray, out var hit, maxCaptureRayDistance, captureMask,
-                    QueryTriggerInteraction.Collide))
+            surfaceHit = Physics.Raycast(ray, out var hit, maxCaptureRayDistance, captureMask,
+                    QueryTriggerInteraction.Collide);
+            if (surfaceHit)
                 return hit.point;
 
             return ray.GetPoint(fallbackCaptureDistance);

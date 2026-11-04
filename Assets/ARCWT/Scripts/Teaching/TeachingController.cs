@@ -173,7 +173,7 @@ namespace ARCWT.Teaching
             character = loaded;
             CurrentStrokeIndex = 0;
             inkHoldTimer = 0f;
-            ClearAttemptInk();
+            ClearAttemptInk(cancelRecording: true);
             ClearFeedback();
             EnterWatch();
             return true;
@@ -310,12 +310,12 @@ namespace ARCWT.Teaching
 
         // ---- development controls ----------------------------------------------------------
 
-        /// <summary>Clear the attempt and stay in the current phase (Watch restarts its demo).</summary>
+        /// <summary>Retry the current phase; after completion, restart the same character.</summary>
         public void RetryPhase()
         {
             if (character == null) return;
             inkHoldTimer = 0f;
-            ClearAttemptInk();
+            ClearAttemptInk(cancelRecording: true);
             ClearFeedback();
 
             switch (Phase)
@@ -323,6 +323,7 @@ namespace ARCWT.Teaching
                 case TeachingPhase.Watch: EnterWatch(); break;
                 case TeachingPhase.Trace: EnterTrace(); break;
                 case TeachingPhase.Write: EnterWrite(); break;
+                case TeachingPhase.Complete: RestartCharacter(); break;
                 default: Changed?.Invoke(this); break;
             }
         }
@@ -332,13 +333,18 @@ namespace ARCWT.Teaching
         /// are in, then continue Watch -> Trace -> Write as usual.
         ///
         /// Distinct from <see cref="RetryPhase"/>: retry repeats the learner's turn, replay
-        /// repeats the teacher's. Stroke index and character are untouched.
+        /// repeats the teacher's. After completion, replay starts again from the first stroke.
         /// </summary>
         public void ReplayGuidance()
         {
-            if (character == null || Phase == TeachingPhase.Complete) return;
+            if (character == null) return;
+            if (IsComplete)
+            {
+                RestartCharacter();
+                return;
+            }
             inkHoldTimer = 0f;
-            ClearAttemptInk();
+            ClearAttemptInk(cancelRecording: true);
             ClearFeedback();
             EnterWatch();
         }
@@ -348,7 +354,7 @@ namespace ARCWT.Teaching
         {
             if (character == null) return;
             inkHoldTimer = 0f;
-            ClearAttemptInk();
+            ClearAttemptInk(cancelRecording: true);
 
             switch (Phase)
             {
@@ -365,12 +371,12 @@ namespace ARCWT.Teaching
             LastOutcome = AttemptOutcome.None;
         }
 
-        void ClearAttemptInk()
+        void ClearAttemptInk(bool cancelRecording = false)
         {
             lastAttemptPaper.Clear();
             lastAttemptCharacter.Clear();
-            // Never yank the line out from under a stroke the learner is still drawing.
-            if (recorder != null && !recorder.IsRecording) recorder.Clear();
+            // Timed feedback expiry preserves live ink; explicit lesson controls cancel it.
+            if (recorder != null && (cancelRecording || !recorder.IsRecording)) recorder.Clear();
         }
     }
 }

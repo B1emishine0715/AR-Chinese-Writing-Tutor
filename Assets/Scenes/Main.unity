@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 116104619}
   - component: {fileID: 116104621}
   - component: {fileID: 116104623}
+  - component: {fileID: 116104624}
   m_Layer: 0
   m_Name: XR Writing
   m_TagString: Untagged
@@ -233,6 +234,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrLabControls
   calibrator: {fileID: 116104621}
   controller: {fileID: 176074878}
+--- !u!114 &116104624
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c45048660dcb43aba515893277cabd61, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrDeviceFeedback
 --- !u!1 &136073108
 GameObject:
   m_ObjectHideFlags: 0
@@ -245,6 +258,7 @@ GameObject:
   - component: {fileID: 136073111}
   - component: {fileID: 136073110}
   - component: {fileID: 136073109}
+  - component: {fileID: 136073113}
   m_Layer: 0
   m_Name: Surface
   m_TagString: Untagged
@@ -345,6 +359,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2076330729}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &136073113
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 136073108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42d4c533952c48c4b6781fbbcc703825, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: ARCWT.App::ARCWT.App.PaperBackdrop
 --- !u!1 &176074876
 GameObject:
   m_ObjectHideFlags: 0

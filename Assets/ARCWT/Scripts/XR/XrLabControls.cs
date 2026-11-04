@@ -7,8 +7,8 @@ namespace ARCWT.XR
     /// Controller-only lab controls, so a standalone Quest needs no keyboard.
     ///
     ///   Right A (primaryButton)      start / restart paper calibration
-    ///   Right B (secondaryButton)    retry the current teaching phase
-    ///   Right stick (thumbstickClicked) replay the demonstration for this stroke
+    ///   Right B (secondaryButton)    retry the current phase / restart a completed character
+    ///   Right stick (thumbstickClicked) replay this stroke / restart a completed character
     ///   Left  X (primaryButton)      previous character
     ///   Left  Y (secondaryButton)    next character
     ///   Right trigger                unchanged: writes, or captures a corner while calibrating

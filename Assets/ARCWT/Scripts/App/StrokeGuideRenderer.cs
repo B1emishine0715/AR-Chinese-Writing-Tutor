@@ -465,7 +465,7 @@ namespace ARCWT.App
             return Vector2.Lerp(a, b, frac);
         }
 
-        /// <summary>Catmull-Rom subdivision so hand-authored polylines read as brush strokes.</summary>
+        /// <summary>Densify the reference polyline without rounding folds or overshooting hooks.</summary>
         static Vector2[] Smooth(IReadOnlyList<Vector2> points, int subdivisions)
         {
             if (points == null || points.Count == 0) return new Vector2[0];
@@ -479,28 +479,18 @@ namespace ARCWT.App
             var result = new List<Vector2>((points.Count - 1) * subdivisions + 1);
             for (int i = 0; i < points.Count - 1; i++)
             {
-                var p0 = points[Mathf.Max(0, i - 1)];
                 var p1 = points[i];
                 var p2 = points[i + 1];
-                var p3 = points[Mathf.Min(points.Count - 1, i + 2)];
 
                 for (int s = 0; s < subdivisions; s++)
                 {
                     float t = s / (float)subdivisions;
-                    result.Add(CatmullRom(p0, p1, p2, p3, t));
+                    result.Add(Vector2.Lerp(p1, p2, t));
                 }
             }
             result.Add(points[points.Count - 1]);
             return result.ToArray();
         }
 
-        static Vector2 CatmullRom(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
-        {
-            float t2 = t * t;
-            float t3 = t2 * t;
-            return 0.5f * ((2f * p1) + (-p0 + p2) * t +
-                           (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
-                           (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
-        }
     }
 }

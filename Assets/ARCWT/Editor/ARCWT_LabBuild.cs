@@ -28,10 +28,20 @@ namespace ARCWT.EditorTools
             var log = new List<string>();
             void L(string s) { log.Add(s); Console.WriteLine("[ARCWT-BUILD] " + s); }
             int exit = 1;
+            string originalId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            string originalName = PlayerSettings.productName;
+            string originalVersion = PlayerSettings.bundleVersion;
+            int originalCode = PlayerSettings.Android.bundleVersionCode;
 
             try
             {
                 var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+                // Optional separate diagnostic app preserves an existing signed lab install.
+                var applicationId = Environment.GetEnvironmentVariable("ARCWT_APPLICATION_ID");
+                if (!string.IsNullOrEmpty(applicationId))
+                    PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, applicationId);
+                var productName = Environment.GetEnvironmentVariable("ARCWT_PRODUCT_NAME");
+                if (!string.IsNullOrEmpty(productName)) PlayerSettings.productName = productName;
 
                 // A distinct version for a distinct APK, so a headset that already has v2
                 // installed cannot silently keep the old build.
@@ -94,6 +104,13 @@ namespace ARCWT.EditorTools
             catch (Exception e)
             {
                 L("EXCEPTION " + e);
+            }
+            finally
+            {
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, originalId);
+                PlayerSettings.productName = originalName;
+                PlayerSettings.bundleVersion = originalVersion;
+                PlayerSettings.Android.bundleVersionCode = originalCode;
             }
 
             var reportPath = Environment.GetEnvironmentVariable("ARCWT_REPORT");

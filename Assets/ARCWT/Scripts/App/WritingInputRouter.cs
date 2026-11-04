@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace ARCWT.App
 {
+    // Published by the XR assembly so the App panel does not require an XR dependency.
+    public static class ControllerStatus
+    {
+        public static string Summary = "Waiting for controllers";
+        public static string Buttons = "A:0  B:0  Trigger:0";
+    }
+
     /// <summary>
     /// Calibration state published for the HUD.
     ///
