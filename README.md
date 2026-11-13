@@ -5,17 +5,21 @@ practice. Built with Unity **6000.6.0f1**, OpenXR and C#; Android ARM64.
 
 ## Current prototype
 
-This branch contains the source used for the **0.8** Quest prototype tested in
-October 2026. Writing uses a controller ray as a proxy: real-pen tracking, ink
-recognition and automatic paper detection are not implemented.
+The **0.10.0 lab build** adds registration measurements, a paper-side practice panel and optional Quest depth occlusion to the MX Ink workflow.
+A paired Logitech MX Ink provides physical pen-tip tracking, pressure-triggered
+writing and haptic feedback; otherwise the app retains controller-ray input.
+Ordinary pen/ink recognition and automatic paper detection are not implemented.
+See [MX Ink setup](MX_INK_INTEGRATION.md) and the [0.10.0 lab validation steps](LAB_VALIDATION.md).
 
 The latest changes include:
+
+- Automatic MX Ink selection, direct tip calibration/writing and event-based haptics.
 
 - A continuous right-controller aiming ray and target, with tracking status,
   button counts and application version shown in the headset panel.
 - A hidden opaque paper backdrop in XR, preserving the writing collider and
   guides while keeping the real hand and paper visible. Guide strokes can still
-  overlay the hand; this is not depth-based occlusion.
+  overlay the hand when the optional depth comparison is disabled.
 - Corrected ordered reference paths for **一、十、大、木、永** (15 strokes),
   with the displayed guide and evaluator using the same geometry.
 - B retry and stick replay after character completion, plus cancellation of
@@ -56,15 +60,16 @@ ARCWT_M4_REPORT="$PWD/Logs/M4-verification.txt" \
 The suite exits when finished; do not add `-quit`. It covers software behavior,
 not headset rendering, physical alignment or learning effectiveness.
 
-To build with the identity of the tested 0.8 application, explicitly set the
+To build with the identity of the MX Ink application, explicitly set the
 overrides below; the build helper's defaults still refer to an older lab build:
 
 ```sh
 mkdir -p Logs Builds/Quest
 ARCWT_APPLICATION_ID=com.gatech.archinesewritingtutor.inputtest \
 ARCWT_PRODUCT_NAME='AR Chinese Input Test' \
-ARCWT_VERSION=0.8 \
-ARCWT_APK_PATH=Builds/Quest/ARCWT-InputTest-0.8.apk \
+ARCWT_VERSION=0.10.0 \
+ARCWT_VERSION_CODE=8 \
+ARCWT_APK_PATH=Builds/Quest/ARCWT-Lab-0.10.0.apk \
 ARCWT_REPORT=Logs/quest-build.txt \
   /Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity \
   -batchmode -projectPath "$PWD" -buildTarget Android \

@@ -8,6 +8,7 @@ namespace ARCWT.App
     {
         public static string Summary = "Waiting for controllers";
         public static string Buttons = "A:0  B:0  Trigger:0";
+        public static bool PenActive;
     }
 
     /// <summary>
@@ -25,6 +26,8 @@ namespace ARCWT.App
 
         /// <summary>Plain-language reason for the last rejected calibration, or null.</summary>
         public static string Error;
+        public static string RegistrationDetail;
+        public static string DepthDetail;
 
         /// <summary>
         /// Raised when a calibration solve succeeds and has been applied to the paper.
@@ -47,6 +50,7 @@ namespace ARCWT.App
             Calibrated = false;
             SizeMeters = Vector2.zero;
             Error = null;
+            RegistrationDetail = null;
         }
     }
 
@@ -94,7 +98,7 @@ namespace ARCWT.App
         /// an observer can never mistake a proxy demonstration for pen recognition.
         /// </summary>
         public string InputModeLabel => ActiveFidelity == WritingInputFidelity.PhysicalPenTracking
-            ? "PHYSICAL PEN TRACKING"
+            ? "MX INK - TRACKED PEN TIP (not ink recognition)"
             : "SIMULATED (controller ray) - not pen tracking";
 
         void OnEnable() => Apply();

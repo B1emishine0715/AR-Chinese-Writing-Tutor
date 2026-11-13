@@ -214,6 +214,9 @@ namespace ARCWT.XR
 
         static bool LooksLikeXrController(InputDevice device)
         {
+            // A stylus is not a Touch controller, even though it derives from XRController.
+            if (device is MxInkInteractionProfile.MxInkDevice) return false;
+            if ((device.description.product ?? "").IndexOf("Logitech", System.StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (device is UnityEngine.InputSystem.XR.XRController) return true;
             var layout = device.layout ?? string.Empty;
             if (layout.IndexOf("XRController", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;

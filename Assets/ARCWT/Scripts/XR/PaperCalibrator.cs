@@ -59,14 +59,24 @@ namespace ARCWT.XR
 
         static readonly string[] CornerNames = { "TOP LEFT", "TOP RIGHT", "BOTTOM LEFT" };
 
+        const float PenMarkerSizeMeters = 0.003f;
+        const int PenStableFrames = 5;
+        const float PenStableRadiusMeters = 0.002f;
+        readonly PaperRegistrationCheck registration = new();
+        int penSampleCount;
+        Vector3 penSampleStart;
+        Vector3 penSampleSum;
+
         readonly Vector3[] captured = new Vector3[3];
         int capturedCount;
         bool wasPressed;
         float cooldownUntil;
+        float calibratedAt;
 
         // The trigger press that captures the last corner must not also start a stroke, so
         // writing stays suppressed until that press is released.
         bool suppressUntilRelease;
+        bool waitForTrackedRelease;
 
         IXrPointer pointer;
         Transform visualRoot;
@@ -81,7 +91,11 @@ namespace ARCWT.XR
             Step == CalibrationStep.CaptureTopRight ||
             Step == CalibrationStep.CaptureBottomLeft;
 
+        public bool IsCapturing => IsCalibrating || registration.Sampling;
+
         public int CapturedCount => capturedCount;
+        public event System.Action CornerCaptured;
+        bool PenMode => Pointer is ITrackedPenPointer pen && pen.IsPen;
 
         IXrPointer Pointer
         {
@@ -96,6 +110,8 @@ namespace ARCWT.XR
 
         void OnDisable()
         {
+            registration.Reset();
+            PaperCalibrationStatus.RegistrationDetail = null;
             if (writingSource != null) writingSource.SuppressWriting = false;
             DestroyVisuals();
         }
@@ -110,19 +126,64 @@ namespace ARCWT.XR
 
             // Track the trigger even while idle, so a trigger already held when calibration
             // starts is never mistaken for a fresh corner capture.
-            bool pressed = p != null && p.IsPressed;
+            bool penMode = p is ITrackedPenPointer pen && pen.IsPen;
+            bool pressed = ReadCapturePress(p, wasPressed);
+            Vector3 position = default;
+            Quaternion rotation = Quaternion.identity;
+            bool tracked = p != null && p.TryGetPose(out position, out rotation);
+            if (!tracked) waitForTrackedRelease = true;
+            else if (!pressed) waitForTrackedRelease = false;
             bool freshPress = pressed && !wasPressed;
             wasPressed = pressed;
 
-            if (suppressUntilRelease && !pressed) suppressUntilRelease = false;
-            if (writingSource != null) writingSource.SuppressWriting = IsCalibrating || suppressUntilRelease;
+            if (suppressUntilRelease && (p == null || !p.IsPressed)) suppressUntilRelease = false;
+            PaperCalibrationStatus.RegistrationDetail = registration.Instruction(Time.realtimeSinceStartup);
+            if (writingSource != null) writingSource.SuppressWriting = IsCapturing || suppressUntilRelease;
 
-            if (!IsCalibrating) return;
-            if (!freshPress || Time.unscaledTime < cooldownUntil) return;
-            if (p == null || !p.TryGetPose(out var position, out var rotation)) return;
+            if (!IsCapturing || !tracked || waitForTrackedRelease || !pressed)
+            {
+                penSampleCount = 0;
+                return;
+            }
+            if (Time.unscaledTime < cooldownUntil) return;
+
+            if (penMode)
+            {
+                if (!freshPress && penSampleCount == 0) return;
+                if (penSampleCount == 0 ||
+                    (position - penSampleStart).sqrMagnitude > PenStableRadiusMeters * PenStableRadiusMeters)
+                {
+                    penSampleStart = position;
+                    penSampleSum = Vector3.zero;
+                    penSampleCount = 0;
+                }
+                penSampleSum += position;
+                if (++penSampleCount < PenStableFrames) return;
+                position = penSampleSum / penSampleCount;
+                penSampleCount = 0;
+            }
+            else
+            {
+                if (!freshPress) return;
+                position = ResolveCapturePoint(position, rotation);
+            }
 
             cooldownUntil = Time.unscaledTime + captureCooldownSeconds;
-            Capture(ResolveCapturePoint(position, rotation));
+            if (registration.Sampling)
+            {
+                registration.Capture(paper, position, Time.realtimeSinceStartup);
+                suppressUntilRelease = true;
+                CornerCaptured?.Invoke();
+            }
+            else Capture(position);
+        }
+
+        static bool ReadCapturePress(IXrPointer pointer, bool wasPressed)
+        {
+            // Middle-button contact is useful for writing, but calibration requires touching the paper.
+            if (pointer is ITrackedPenPointer pen && pen.IsPen)
+                return MxInkPointer.Contact(pen.Pressure, 0f, wasPressed);
+            return pointer != null && pointer.IsPressed;
         }
 
         /// <summary>Inject the pointer (tests and alternative front-ends).</summary>
@@ -148,6 +209,11 @@ namespace ARCWT.XR
         // The visible target and captured point must use exactly the same calculation.
         public Vector3 GetCapturePreview(Ray ray, out bool surfaceHit)
         {
+            if (PenMode)
+            {
+                surfaceHit = false;
+                return ray.origin;
+            }
             surfaceHit = Physics.Raycast(ray, out var hit, maxCaptureRayDistance, captureMask,
                     QueryTriggerInteraction.Collide);
             if (surfaceHit)
@@ -158,9 +224,27 @@ namespace ARCWT.XR
 
         // ---- public API ---------------------------------------------------------------------
 
+        public void ToggleRegistrationCheck()
+        {
+            if (!PenMode || Step != CalibrationStep.Calibrated || paper == null) return;
+            if (registration.Begin(Time.realtimeSinceStartup, calibratedAt))
+            {
+                writingSource?.CancelStroke();
+                wasPressed = ReadCapturePress(Pointer, false);
+                penSampleCount = 0;
+                if (writingSource != null) writingSource.SuppressWriting = true;
+            }
+            PaperCalibrationStatus.RegistrationDetail = registration.Instruction(Time.realtimeSinceStartup);
+        }
+
         /// <summary>Begin (or restart) calibration. Previous calibration stays applied until a new solve succeeds.</summary>
         public void StartCalibration()
         {
+            registration.Reset();
+            PaperCalibrationStatus.RegistrationDetail = null;
+            writingSource?.CancelStroke();
+            wasPressed = ReadCapturePress(Pointer, false);
+            penSampleCount = 0;
             capturedCount = 0;
             LastError = CalibrationError.None;
             Step = CalibrationStep.CaptureTopLeft;
@@ -177,8 +261,14 @@ namespace ARCWT.XR
 
         public void CancelCalibration()
         {
+            registration.Reset();
+            PaperCalibrationStatus.RegistrationDetail = null;
+            penSampleCount = 0;
             capturedCount = 0;
-            Step = capturedCount == 3 ? CalibrationStep.Calibrated : CalibrationStep.Idle;
+            Step = CalibrationStep.Idle;
+            suppressUntilRelease = false;
+            writingSource?.CancelStroke();
+            PublishStatus();
             if (writingSource != null) writingSource.SuppressWriting = false;
             RefreshVisuals();
             PublishStatus();
@@ -193,6 +283,7 @@ namespace ARCWT.XR
             Debug.Log($"[ARCWT-LAB] {CornerNames[capturedCount]} captured at " +
                       $"({worldPoint.x:F3}, {worldPoint.y:F3}, {worldPoint.z:F3})");
             capturedCount++;
+            CornerCaptured?.Invoke();
 
             Step = capturedCount switch
             {
@@ -233,6 +324,7 @@ namespace ARCWT.XR
 
             LastError = CalibrationError.None;
             Step = CalibrationStep.Calibrated;
+            calibratedAt = Time.realtimeSinceStartup;
             suppressUntilRelease = true;
             Debug.Log($"[ARCWT-LAB] calibration succeeded: width {result.WidthMeters:F3} m, " +
                       $"height {result.HeightMeters:F3} m");
@@ -273,6 +365,10 @@ namespace ARCWT.XR
                 CalibrationStep.Calibrated => "Ready",
                 _ => "Not calibrated - press A to calibrate"
             };
+            if (PenMode)
+                PaperCalibrationStatus.Detail = PaperCalibrationStatus.Detail
+                    .Replace("aim, press trigger", "hold pen tip on corner until captured")
+                    .Replace("press A", "hold pen rear 1s");
             PaperCalibrationStatus.SizeMeters = paper != null
                 ? new Vector2(paper.WidthMeters, paper.HeightMeters)
                 : Vector2.zero;
@@ -286,23 +382,26 @@ namespace ARCWT.XR
             EnsureVisuals();
             if (visualRoot == null) return;
 
+            float markerSize = PenMode ? PenMarkerSizeMeters : markerSizeMeters;
             for (int i = 0; i < markers.Length; i++)
             {
                 bool show = i < capturedCount;
                 markers[i].gameObject.SetActive(show);
                 if (!show) continue;
+                markers[i].widthMultiplier = markerSize;
                 SetDot(markers[i], captured[i], markerColor);
             }
 
             // Preview rectangle once all three corners exist.
-            bool showPreview = capturedCount >= 3;
+            bool showPreview = Step == CalibrationStep.Calibrated && paper != null;
             previewRect.gameObject.SetActive(showPreview);
             if (showPreview)
             {
-                var tl = captured[0];
-                var tr = captured[1];
-                var bl = captured[2];
-                var br = tr + (bl - tl);
+                var tl = paper.NormalizedToWorld(new Vector2(0f, 1f));
+                var tr = paper.NormalizedToWorld(Vector2.one);
+                var bl = paper.NormalizedToWorld(Vector2.zero);
+                var br = paper.NormalizedToWorld(new Vector2(1f, 0f));
+                previewRect.widthMultiplier = markerSize * 0.25f;
                 previewRect.positionCount = 5;
                 previewRect.SetPosition(0, tl);
                 previewRect.SetPosition(1, tr);
@@ -327,7 +426,6 @@ namespace ARCWT.XR
             markers = new LineRenderer[3];
             for (int i = 0; i < markers.Length; i++) markers[i] = CreateLine($"Corner {i + 1}");
             previewRect = CreateLine("Preview Rect");
-            previewRect.widthMultiplier = markerSizeMeters * 0.25f;
         }
 
         LineRenderer CreateLine(string name)

@@ -4,7 +4,11 @@
     "references": [
         "ARCWT.Teaching",
         "ARCWT.App",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.XR.OpenXR",
+        "Unity.XR.Management",
+        "Meta.XR.EnvironmentDepth",
+        "Oculus.VR"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

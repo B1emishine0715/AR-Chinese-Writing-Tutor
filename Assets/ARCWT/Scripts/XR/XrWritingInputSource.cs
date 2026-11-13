@@ -17,7 +17,7 @@ namespace ARCWT.XR
     /// the contact state machine or the coordinate conversion.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class XrWritingInputSource : MonoBehaviour, IWritingInputSource
+    public sealed class XrWritingInputSource : MonoBehaviour, IWritingInputSource, ICancellableWritingInputSource
     {
         [Header("Wiring")]
         [SerializeField] PaperSurface paper;
@@ -40,14 +40,22 @@ namespace ARCWT.XR
         // logged, giving the lab log a definite record of whether the controller was ever seen.
         bool? hadPose;
 
-        public string SourceName => "XR Controller (proxy)";
+        public bool UsingPen => Pointer is ITrackedPenPointer pen && pen.IsPen;
+        public string SourceName => UsingPen ? "MX Ink tracked tip" : "XR Controller (proxy)";
+        public WritingInputFidelity Fidelity => UsingPen
+            ? WritingInputFidelity.PhysicalPenTracking : WritingInputFidelity.ProxyPointer;
+        [SerializeField] float maxPenDistanceMeters = 0.012f;
+        bool waitForRelease;
+        public event Action PointerCancelled;
 
-        /// <summary>
-        /// A controller ray is an instrumented stand-in, not pen-tip tracking: it measures where
-        /// the controller was aimed, not where a pen touched the paper. Hard-coded rather than
-        /// serialized so it cannot be flipped in the Inspector to overstate what the build does.
-        /// </summary>
-        public WritingInputFidelity Fidelity => WritingInputFidelity.ProxyPointer;
+        // Cancelling never grades the partial stroke. A held input must be released before reuse.
+        public void CancelStroke()
+        {
+            IsWriting = false;
+            HasValidPoint = false;
+            waitForRelease = true;
+            PointerCancelled?.Invoke();
+        }
 
         public bool IsWriting { get; private set; }
         public bool HasValidPoint { get; private set; }
@@ -91,7 +99,7 @@ namespace ARCWT.XR
         void OnDisable()
         {
             // Never leave a stroke dangling when the source is switched away from.
-            EndStrokeIfWriting();
+            CancelStroke();
             HasValidPoint = false;
             wasPressed = false;
             // Re-report tracking from scratch when this source is routed back in.
@@ -105,7 +113,7 @@ namespace ARCWT.XR
             {
                 HasPose = false;
                 HasValidPoint = false;
-                EndStrokeIfWriting();
+                CancelStroke();
                 wasPressed = false;
                 return;
             }
@@ -116,14 +124,26 @@ namespace ARCWT.XR
             // Edge detection uses the RAW trigger state. Tracking the suppressed state instead
             // would make a trigger still held when calibration finishes look like a fresh
             // press, starting a phantom stroke the moment suppression lifts.
-            bool rawPressed = HasPose && p.IsPressed;
-            bool pressed = rawPressed && !SuppressWriting;
+            bool rawPressed = p.IsPressed;
+            if (!HasPose || SuppressWriting)
+            {
+                if (IsWriting) CancelStroke();
+                // Never invent a down edge after tracking or focus recovers with a held input.
+                if (!HasPose) waitForRelease = true;
+            }
+            if (HasPose && !rawPressed) waitForRelease = false;
+            bool pressed = HasPose && rawPressed && !SuppressWriting && !waitForRelease;
 
             HasValidPoint = false;
             if (HasPose)
             {
                 CurrentRay = new Ray(position, rotation * Vector3.forward);
-                if (TryResolveRay(CurrentRay, out var normalized, out var worldPoint))
+                Vector2 normalized;
+                Vector3 worldPoint;
+                bool hit = UsingPen
+                    ? TryResolvePen(position, out normalized, out worldPoint)
+                    : TryResolveRay(CurrentRay, out normalized, out worldPoint);
+                if (hit)
                 {
                     HasValidPoint = true;
                     NormalizedPoint = normalized;
@@ -164,7 +184,7 @@ namespace ARCWT.XR
             if (!hasPoint)
             {
                 // Ray left the sheet mid-stroke: end cleanly rather than bridging the gap.
-                if (endStrokeWhenHitLost) EndStrokeIfWriting("ray left the paper");
+                if (endStrokeWhenHitLost) CancelStroke();
                 return;
             }
 
@@ -197,6 +217,18 @@ namespace ARCWT.XR
             IsWriting = false;
             Debug.Log($"[ARCWT-LAB] stroke end ({reason})");
             PointerUp?.Invoke();
+        }
+
+        /// <summary>Project a measured tip onto a nearby calibrated paper plane, never along its aim ray.</summary>
+        public bool TryResolvePen(Vector3 tip, out Vector2 normalized, out Vector3 worldPoint)
+        {
+            normalized = default; worldPoint = default;
+            if (paper == null || !ARCWT.App.PaperCalibrationStatus.Calibrated) return false;
+            if (!float.IsFinite(tip.x) || !float.IsFinite(tip.y) || !float.IsFinite(tip.z)) return false;
+            float distance = Vector3.Dot(tip - paper.transform.position, paper.transform.forward);
+            if (Mathf.Abs(distance) > maxPenDistanceMeters) return false;
+            worldPoint = tip - paper.transform.forward * distance;
+            return paper.TryWorldToNormalized(worldPoint, out normalized);
         }
 
         /// <summary>Ray -> paper hit -> normalized paper coordinate. False when it misses the sheet.</summary>

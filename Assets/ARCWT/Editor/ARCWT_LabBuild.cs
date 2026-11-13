@@ -52,6 +52,19 @@ namespace ARCWT.EditorTools
                     PlayerSettings.Android.bundleVersionCode += 1;
                 }
 
+                var code = Environment.GetEnvironmentVariable("ARCWT_VERSION_CODE");
+                if (!string.IsNullOrEmpty(code))
+                {
+                    if (!int.TryParse(code, out var parsed) || parsed <= 0)
+                        throw new ArgumentException("ARCWT_VERSION_CODE must be a positive integer");
+                    PlayerSettings.Android.bundleVersionCode = parsed;
+                }
+                var mxInk = UnityEngine.XR.OpenXR.OpenXRSettings
+                    .GetSettingsForBuildTargetGroup(BuildTargetGroup.Android)
+                    .GetFeature<ARCWT.XR.MxInkInteractionProfile>();
+                if (mxInk == null || !mxInk.enabled)
+                    throw new InvalidOperationException("MX Ink profile must be enabled; run MxInkSetup.Run first.");
+
                 L("activeBuildTarget   : " + EditorUserBuildSettings.activeBuildTarget);
                 L("scenes              : " + string.Join(", ", scenes));
                 L("applicationId       : " + PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android));

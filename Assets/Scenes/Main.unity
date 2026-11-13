@@ -133,6 +133,9 @@ GameObject:
   - component: {fileID: 116104621}
   - component: {fileID: 116104623}
   - component: {fileID: 116104624}
+  - component: {fileID: 116104625}
+  - component: {fileID: 116104626}
+  - component: {fileID: 116104627}
   m_Layer: 0
   m_Name: XR Writing
   m_TagString: Untagged
@@ -153,12 +156,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrWritingInputSource
   paper: {fileID: 2076330728}
-  pointerBehaviour: {fileID: 116104620}
+  pointerBehaviour: {fileID: 116104625}
   raycastMask:
     serializedVersion: 2
     m_Bits: 4294967295
   maxRayDistance: 10
   endStrokeWhenHitLost: 1
+  maxPenDistanceMeters: 0.012
 --- !u!114 &116104620
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -190,7 +194,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.PaperCalibrator
   paper: {fileID: 2076330728}
   writingSource: {fileID: 116104619}
-  pointerBehaviour: {fileID: 116104620}
+  pointerBehaviour: {fileID: 116104625}
   fallbackCaptureDistance: 0.6
   maxCaptureRayDistance: 10
   captureMask:
@@ -234,6 +238,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrLabControls
   calibrator: {fileID: 116104621}
   controller: {fileID: 176074878}
+  depth: {fileID: 116104627}
 --- !u!114 &116104624
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -246,6 +251,53 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c45048660dcb43aba515893277cabd61, type: 3}
   m_Name:
   m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.XrDeviceFeedback
+--- !u!114 &116104625
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 373bb9ceb1e14aed809c9e90c52bc881, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.MxInkPointer
+  trackingSpace: {fileID: 999011542}
+  controllerFallback: {fileID: 116104620}
+  writingSource: {fileID: 116104619}
+  calibrator: {fileID: 116104621}
+  lesson: {fileID: 176074878}
+  depth: {fileID: 116104627}
+--- !u!114 &116104626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 692be63c51e447e5b165bfa5163db81b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.MxInkHaptics
+  pointer: {fileID: 116104625}
+  lesson: {fileID: 176074878}
+  calibrator: {fileID: 116104621}
+  intensity: 0.35
+--- !u!114 &116104627
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116104618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b915eef4481c4d3c9150516465e312d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: ARCWT.XR::ARCWT.XR.PaperDepthOcclusion
+  panel: {fileID: 176074884}
 --- !u!1 &136073108
 GameObject:
   m_ObjectHideFlags: 0
@@ -538,10 +590,9 @@ MonoBehaviour:
   controller: {fileID: 176074878}
   paper: {fileID: 2076330728}
   router: {fileID: 176074883}
-  headAnchor: {fileID: 924304956}
-  offset: {x: -0.2, y: 0.12, z: 0.7}
-  panelWidthMeters: 0.34
-  followSharpness: 5
+  panelWidthMeters: 0.16
+  paperGapMeters: 0.025
+  showDiagnostics: 0
   showInPcMode: 0
   refreshSeconds: 0.1
 --- !u!114 &176074885
@@ -1049,11 +1100,6 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
---- !u!4 &924304956 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 400002, guid: 126d619cf4daa52469682f85c1378b4a, type: 3}
-  m_PrefabInstance: {fileID: 999011540}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &999011540
 PrefabInstance:
   m_ObjectHideFlags: 0

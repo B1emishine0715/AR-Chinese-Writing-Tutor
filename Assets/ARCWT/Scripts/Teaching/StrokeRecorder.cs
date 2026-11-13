@@ -67,6 +67,7 @@ namespace ARCWT.Teaching
             s.PointerDown += OnPointerDown;
             s.PointerMoved += OnPointerMoved;
             s.PointerUp += OnPointerUp;
+            if (s is ICancellableWritingInputSource cancellable) cancellable.PointerCancelled += Clear;
             subscribed = true;
         }
 
@@ -76,6 +77,7 @@ namespace ARCWT.Teaching
             source.PointerDown -= OnPointerDown;
             source.PointerMoved -= OnPointerMoved;
             source.PointerUp -= OnPointerUp;
+            if (source is ICancellableWritingInputSource cancellable) cancellable.PointerCancelled -= Clear;
             subscribed = false;
         }
 

@@ -265,6 +265,9 @@ namespace ARCWT.EditorTools
 
             CharacterAudit();
             yield return null;
+
+            MxInkCheck.Run((what, success) => Check("L. MX Ink", what, success));
+            yield return null;
         }
 
         static void CharacterAudit()
@@ -519,6 +522,7 @@ namespace ARCWT.EditorTools
             var panel = f.Root.AddComponent<LabStatusPanel>();
             SetField(panel, "controller", f.Controller);
             SetField(panel, "showInPcMode", true);
+            SetField(panel, "showDiagnostics", true);
             panel.Refresh();
             Check(g, "completion panel explains B restart", panel.CurrentText.Contains("B restart character"));
             controls.ProcessButtons(false, true, false, false);
@@ -795,7 +799,16 @@ namespace ARCWT.EditorTools
             SetField(panel, "controller", f.Controller);
             SetField(panel, "paper", f.Paper);
             SetField(panel, "showInPcMode", true);
+            SetField(panel, "showDiagnostics", true);
             panel.Refresh();
+
+            bool oldCalibrated = PaperCalibrationStatus.Calibrated;
+            PaperCalibrationStatus.Calibrated = true;
+            panel.ToggleDiagnostics();
+            Check(g, "compact panel shows phase and stroke only before an attempt",
+                panel.CurrentText == "WATCH  1/5");
+            PaperCalibrationStatus.Calibrated = oldCalibrated;
+            panel.ToggleDiagnostics();
 
             var text = panel.CurrentText ?? string.Empty;
             Check(g, "panel renders text", text.Length > 0);

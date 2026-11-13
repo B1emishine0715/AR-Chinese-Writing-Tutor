@@ -1,5 +1,6 @@
 using ARCWT.Teaching;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ARCWT.XR
 {
@@ -28,6 +29,9 @@ namespace ARCWT.XR
         [SerializeField] PaperCalibrator calibrator;
         [SerializeField] TeachingController controller;
 
+        [SerializeField] PaperDepthOcclusion depth;
+        bool depthHeld;
+
         bool calibrateHeld, retryHeld, previousHeld, nextHeld, replayHeld;
 
         public void Configure(PaperCalibrator paperCalibrator, TeachingController teachingController)
@@ -42,11 +46,24 @@ namespace ARCWT.XR
             var right = XrControllerPointer.FindController(rightHand: true, requireHandedness: true);
             var left = XrControllerPointer.FindController(rightHand: false, requireHandedness: true);
 
+            bool x = XrControllerPointer.IsButtonPressed(left, "primaryButton");
+            bool y = XrControllerPointer.IsButtonPressed(left, "secondaryButton");
+            if (Keyboard.current?.f1Key.wasPressedThisFrame == true) depth?.ToggleDiagnostics();
+
+            bool leftStick = XrControllerPointer.IsButtonPressed(left, "thumbstickClicked");
+            if (leftStick && !depthHeld)
+            {
+                if (XrControllerPointer.IsButtonPressed(left, "gripPressed")) depth?.ToggleDiagnostics();
+                else depth?.ToggleDepth();
+            }
+            if (Keyboard.current?.f3Key.wasPressedThisFrame == true) depth?.ToggleDepth();
+            depthHeld = leftStick;
+
             ProcessButtons(
                 calibrate: XrControllerPointer.IsButtonPressed(right, "primaryButton"),
                 retry: XrControllerPointer.IsButtonPressed(right, "secondaryButton"),
-                previousCharacter: XrControllerPointer.IsButtonPressed(left, "primaryButton"),
-                nextCharacter: XrControllerPointer.IsButtonPressed(left, "secondaryButton"),
+                previousCharacter: x,
+                nextCharacter: y,
                 replayGuidance: XrControllerPointer.IsButtonPressed(right, "thumbstickClicked"));
         }
 
@@ -65,7 +82,7 @@ namespace ARCWT.XR
 
             // Teaching controls are ignored mid-calibration so a stray press cannot change the
             // lesson while the user is aiming at corners.
-            bool calibrating = calibrator != null && calibrator.IsCalibrating;
+            bool calibrating = calibrator != null && calibrator.IsCapturing;
 
             if (retry && !retryHeld && !calibrating && controller != null)
             {

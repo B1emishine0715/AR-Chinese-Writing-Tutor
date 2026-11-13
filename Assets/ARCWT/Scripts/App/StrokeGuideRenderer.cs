@@ -160,8 +160,9 @@ namespace ARCWT.App
             get
             {
                 if (lineMaterial != null) return lineMaterial;
-                // Sprites/Default honours LineRenderer vertex colours and works under URP.
-                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+                // The depth shader preserves LineRenderer vertex colors in both comparison modes.
+                var shader = Resources.Load<Shader>("PaperDepthLine") ??
+                             Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
                 lineMaterial = new Material(shader) { hideFlags = HideFlags.DontSave };
                 return lineMaterial;
             }

@@ -73,8 +73,7 @@ namespace ARCWT.Teaching
                 : WritingInputFidelity.ProxyPointer;
 
         /// <summary>
-        /// True when the active input actually measures the physical pen. False for every
-        /// implementation in this build.
+        /// True when the active input measures the MX Ink tip rather than a controller ray.
         /// </summary>
         public bool HasPhysicalPenTracking =>
             InputFidelity == WritingInputFidelity.PhysicalPenTracking;

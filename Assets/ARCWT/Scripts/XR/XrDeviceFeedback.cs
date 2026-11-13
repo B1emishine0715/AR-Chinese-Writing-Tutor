@@ -51,6 +51,13 @@ namespace ARCWT.XR
                 : source != null && source.HasPose ? "Right controller: TRACKED"
                 : "Right controller: NOT TRACKED";
             ControllerStatus.Buttons = $"A:{aCount}  B:{bCount}  Trigger:{triggerCount}";
+            var pen = source != null ? source.Pointer as MxInkPointer : null;
+            ControllerStatus.PenActive = pen != null && pen.IsPen;
+            if (ControllerStatus.PenActive)
+            {
+                ControllerStatus.Summary = pen.Status;
+                ControllerStatus.Buttons = "Tracking actual pen tip; contact pressure enables writing";
+            }
 
             if (Time.unscaledTime >= nextSnapshot)
             {
@@ -113,6 +120,16 @@ namespace ARCWT.XR
             EnsureVisuals();
             if (beam == null) return;
             var ray = source.CurrentRay;
+            if (source.UsingPen)
+            {
+                beam.enabled = false;
+                dot.widthMultiplier = 0.002f;
+                dot.enabled = true;
+                dot.startColor = dot.endColor = pressed ? Color.white : Color.cyan;
+                dot.SetPosition(0, ray.origin);
+                dot.SetPosition(1, ray.origin + Vector3.up * 0.0002f);
+                return;
+            }
             bool calibrating = calibrator != null && calibrator.IsCalibrating;
             Vector3 target;
             bool surfaceHit;
@@ -124,6 +141,7 @@ namespace ARCWT.XR
             }
             var color = pressed ? Color.white : surfaceHit ? Color.cyan : new Color(1f, 0.65f, 0.1f);
             beam.enabled = dot.enabled = true;
+            dot.widthMultiplier = 0.009f;
             beam.startColor = beam.endColor = color;
             dot.startColor = dot.endColor = color;
             beam.SetPosition(0, ray.origin);
@@ -167,6 +185,7 @@ namespace ARCWT.XR
             beam = dot = null;
             material = null;
             ControllerStatus.Summary = "Controller feedback inactive";
+            ControllerStatus.PenActive = false;
         }
     }
 }

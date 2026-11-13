@@ -13,6 +13,11 @@ namespace ARCWT.Teaching
     /// All coordinates are NORMALIZED PAPER coordinates: (0,0) bottom-left .. (1,1) top-right.
     /// Implementations must not report points that fall outside the sheet.
     /// </summary>
+    public interface ICancellableWritingInputSource
+    {
+        event Action PointerCancelled;
+    }
+
     public interface IWritingInputSource
     {
         /// <summary>Human-readable name of the source, for the debug HUD.</summary>
@@ -20,7 +25,7 @@ namespace ARCWT.Teaching
 
         /// <summary>
         /// Whether this source actually measures the physical pen, or only stands in for it.
-        /// Every current implementation is a proxy; the HUD and the audio feedback both key off
+        /// The HUD and feedback key off
         /// this so a proxy result is never presented as real pen recognition.
         /// </summary>
         WritingInputFidelity Fidelity { get; }

@@ -58,7 +58,8 @@ namespace ARCWT.App
         {
             if (line != null || paper == null) return;
 
-            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+            var shader = Resources.Load<Shader>("PaperDepthLine") ??
+                             Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
             material = new Material(shader) { hideFlags = HideFlags.DontSave };
 
             var go = new GameObject("Ink (generated)") { hideFlags = HideFlags.DontSave };

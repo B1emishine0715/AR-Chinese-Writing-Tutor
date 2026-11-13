@@ -5,20 +5,7 @@ using UnityEngine.UI;
 
 namespace ARCWT.App
 {
-    /// <summary>
-    /// Minimal in-headset status panel for hardware lab sessions, plus the [ARCWT-LAB] result log.
-    ///
-    /// The IMGUI DebugHud draws to the flat screen, which a Quest does not show inside the
-    /// headset. This panel is a small world-space canvas that lazily follows the existing head
-    /// anchor (no extra rig or camera). It is shown in every XR mode and hidden in PC
-    /// development, where the flat HUD already covers it.
-    ///
-    /// Text uses UnityEngine.UI.Text with Unity's built-in font: TextMeshPro would need its
-    /// Essential Resources imported into the project, and without them TMP renders nothing in a
-    /// build. That font has no CJK coverage, so the hanzi is only shown when the font can
-    /// actually draw it - see <see cref="Renderable"/>. Showing an empty box would be worse than
-    /// showing the pinyin.
-    /// </summary>
+    /// <summary>Paper-side practice feedback, with an optional detailed lab view.</summary>
     [DisallowMultipleComponent]
     public sealed class LabStatusPanel : MonoBehaviour
     {
@@ -27,14 +14,25 @@ namespace ARCWT.App
         [SerializeField] PaperSurface paper;
         [SerializeField] WritingInputRouter router;
 
-        [Tooltip("Head anchor to follow, e.g. OVRCameraRig/TrackingSpace/CenterEyeAnchor. Falls back to Camera.main.")]
-        [SerializeField] Transform headAnchor;
+        [SerializeField] float panelWidthMeters = 0.16f;
+        [SerializeField] float paperGapMeters = 0.025f;
+        [SerializeField] bool showDiagnostics;
 
-        [Header("Placement in head space (metres)")]
-        [Tooltip("Up and to the left of the view centre, clear of a desk-height writing area.")]
-        [SerializeField] Vector3 offset = new Vector3(-0.20f, 0.12f, 0.70f);
-        [SerializeField] float panelWidthMeters = 0.34f;
-        [SerializeField] float followSharpness = 5f;
+        float noticeUntil;
+        string notice;
+
+        public void ShowNotice(string message)
+        {
+            notice = message;
+            noticeUntil = Time.unscaledTime + 3f;
+            Refresh();
+        }
+
+        public void ToggleDiagnostics()
+        {
+            showDiagnostics = !showDiagnostics;
+            Refresh();
+        }
 
         [Header("Behaviour")]
         [SerializeField] bool showInPcMode;
@@ -47,7 +45,8 @@ namespace ARCWT.App
         Text label;
         Font font;
         float nextRefresh;
-        bool placed;
+        float verdictUntil;
+        RectTransform panelRect;
 
         public bool IsVisible => root != null && root.gameObject.activeSelf;
 
@@ -79,6 +78,7 @@ namespace ARCWT.App
         /// </summary>
         void OnAttemptEvaluated(AttemptRecord record)
         {
+            verdictUntil = Time.unscaledTime + 3f;
             var r = record.Result;
             string context = $"{record.Glyph} stroke {record.StrokeNumber}/{record.StrokeCount} " +
                              $"{record.Phase.ToString().ToUpperInvariant()}";
@@ -101,7 +101,7 @@ namespace ARCWT.App
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible || root == null) return;
 
-            Follow();
+            PlaceBesidePaper();
 
             if (Time.unscaledTime >= nextRefresh)
             {
@@ -113,8 +113,34 @@ namespace ARCWT.App
         /// <summary>Recompose the panel text immediately.</summary>
         public void Refresh()
         {
-            CurrentText = Compose();
-            if (label != null) label.text = CurrentText;
+            CurrentText = showDiagnostics && string.IsNullOrEmpty(PaperCalibrationStatus.RegistrationDetail)
+                ? Compose() : ComposePractice();
+            if (label == null) return;
+            bool large = showDiagnostics && string.IsNullOrEmpty(PaperCalibrationStatus.RegistrationDetail);
+            bool needsInstruction = !PaperCalibrationStatus.Calibrated ||
+                                    !string.IsNullOrEmpty(PaperCalibrationStatus.RegistrationDetail);
+            panelRect.sizeDelta = new Vector2(CanvasWidthUnits,
+                large ? CanvasHeightUnits : needsInstruction || CurrentText.Contains("RETRY:") ? 220f : 155f);
+            float scale = (large ? 0.34f : panelWidthMeters) / CanvasWidthUnits;
+            panelRect.localScale = Vector3.one * scale;
+            label.fontSize = large ? 30 : 43;
+            label.text = CurrentText;
+        }
+
+        string ComposePractice()
+        {
+            if (!string.IsNullOrEmpty(PaperCalibrationStatus.RegistrationDetail))
+                return PaperCalibrationStatus.RegistrationDetail;
+            if (!PaperCalibrationStatus.Calibrated)
+                return PaperCalibrationStatus.Detail;
+            if (Time.unscaledTime < noticeUntil) return notice;
+            if (controller == null || controller.Character == null) return "Ready";
+
+            string phase = $"{controller.Phase.ToString().ToUpperInvariant()}  {controller.CurrentStrokeIndex + 1}/{controller.StrokeCount}";
+            if (Time.unscaledTime >= verdictUntil) return phase;
+            if (controller.LastOutcome == AttemptOutcome.Passed) return phase + "\nPASS";
+            if (controller.LastOutcome == AttemptOutcome.Failed) return phase + "\nRETRY: " + controller.LastResult.FailureReason;
+            return phase;
         }
 
         string Compose()
@@ -130,6 +156,7 @@ namespace ARCWT.App
               .Append(router != null ? router.InputModeLabel : "SIMULATED (controller ray) - not pen tracking")
               .Append('\n');
 
+            sb.Append(PaperCalibrationStatus.DepthDetail ?? "Depth OFF").Append('\n');
             sb.Append(ControllerStatus.Summary).Append('\n');
             sb.Append("Press counts: ").Append(ControllerStatus.Buttons).Append('\n');
 
@@ -169,7 +196,9 @@ namespace ARCWT.App
             }
             else sb.Append("Character: (none)\n");
 
-            sb.Append(controller != null && controller.IsComplete
+            if (ControllerStatus.PenActive)
+                sb.Append("Pen: rear tap retry / hold 1s calibrate\nFront tap replay / hold 1s next character\nTip contact or middle squeeze to write");
+            else sb.Append(controller != null && controller.IsComplete
                 ? "A calibrate  B restart character\nX/Y character  Stick replay character"
                 : "A calibrate  B retry  X/Y character\nTrigger write  Stick replay demo");
             return sb.ToString();
@@ -246,10 +275,8 @@ namespace ARCWT.App
             canvas.sortingOrder = 100;
             root = go.transform;
 
-            var rect = (RectTransform)go.transform;
-            rect.sizeDelta = new Vector2(CanvasWidthUnits, CanvasHeightUnits);
-            float scale = panelWidthMeters / CanvasWidthUnits;
-            rect.localScale = new Vector3(scale, scale, scale);
+            panelRect = (RectTransform)go.transform;
+            panelRect.pivot = new Vector2(1f, 0.5f);
 
             var background = new GameObject("Background", typeof(RectTransform)) { hideFlags = HideFlags.DontSave };
             background.transform.SetParent(root, false);
@@ -267,11 +294,10 @@ namespace ARCWT.App
             label.color = Color.white;
             label.alignment = TextAnchor.UpperLeft;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
             Stretch((RectTransform)textGo.transform, 18f);
 
-            placed = false;
             Refresh();
         }
 
@@ -291,29 +317,14 @@ namespace ARCWT.App
             rect.offsetMax = new Vector2(-padding, -padding);
         }
 
-        void Follow()
+        void PlaceBesidePaper()
         {
-            var head = headAnchor != null && headAnchor.gameObject.activeInHierarchy
-                ? headAnchor
-                : (Camera.main != null ? Camera.main.transform : null);
-            if (head == null) return;   // no tracked head yet: keep the last pose, never throw
-
-            var targetPosition = head.TransformPoint(offset);
-            var toPanel = targetPosition - head.position;
-            if (toPanel.sqrMagnitude < 1e-6f) return;
-            var targetRotation = Quaternion.LookRotation(toPanel, head.up);
-
-            if (!placed)
-            {
-                root.SetPositionAndRotation(targetPosition, targetRotation);
-                placed = true;
-                return;
-            }
-
-            // Lazy follow: comfortable to read, and stays put through small head motion.
-            float t = 1f - Mathf.Exp(-followSharpness * Time.unscaledDeltaTime);
-            root.SetPositionAndRotation(Vector3.Lerp(root.position, targetPosition, t),
-                                        Quaternion.Slerp(root.rotation, targetRotation, t));
+            if (paper == null) return;
+            if (root.parent != paper.transform) root.SetParent(paper.transform, false);
+            root.localPosition = new Vector3(-paper.WidthMeters * 0.5f - paperGapMeters, 0f,
+                paper.VisibleFaceLocalZ * 0.004f);
+            root.localRotation = paper.VisibleFaceLocalZ < 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
+            panelRect.pivot = new Vector2(paper.VisibleFaceLocalZ < 0f ? 1f : 0f, 0.5f);
         }
     }
 }
