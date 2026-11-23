@@ -184,6 +184,30 @@ namespace ARCWT.Teaching
 
         public void RestartCharacter() => LoadCharacter(glyph);
 
+        /// <summary>
+        /// Optional ordered subset of the library that X/Y and "next character" step through,
+        /// set by the guided lesson flow. Null steps through the whole library.
+        /// </summary>
+        public IReadOnlyList<string> Playlist { get; set; }
+
+        /// <summary>
+        /// Step to the previous/next character, wrapping around the playlist (or the library when
+        /// no playlist is set). Returns false when nothing could be loaded.
+        /// </summary>
+        public bool StepCharacter(int direction)
+        {
+            IReadOnlyList<string> order = Playlist != null && Playlist.Count > 0 ? Playlist : library.Glyphs;
+            int count = order.Count;
+            if (count == 0) return false;
+
+            int current = 0;
+            for (int i = 0; i < count; i++)
+                if (order[i] == glyph) { current = i; break; }
+
+            int next = ((current + direction) % count + count) % count;
+            return LoadCharacter(order[next]);
+        }
+
         // ---- explicit phase transitions ----------------------------------------------------
 
         // Phase entry deliberately does NOT clear LastResult / LastOutcome: the attempt that

@@ -29,6 +29,25 @@ namespace ARCWT.Teaching
         public int PointCount => points.Count;
         public bool IsRecording { get; private set; }
 
+        /// <summary>
+        /// While paused, new strokes are ignored and any stroke in progress is discarded. Used by
+        /// the guided flow so selecting a lesson card or capturing a corner never leaves ink.
+        /// </summary>
+        public bool Paused
+        {
+            get => paused;
+            set
+            {
+                if (paused == value) return;
+                paused = value;
+                // Only a stroke in progress is discarded: a finished stroke may still be in the
+                // middle of being delivered to listeners (the last stroke completes a character).
+                if (paused && IsRecording) Clear();
+            }
+        }
+
+        bool paused;
+
         public IWritingInputSource Source
         {
             get
@@ -83,6 +102,7 @@ namespace ARCWT.Teaching
 
         void OnPointerDown(Vector2 normalized)
         {
+            if (paused) return;
             points.Clear();
             IsRecording = true;
             points.Add(normalized);

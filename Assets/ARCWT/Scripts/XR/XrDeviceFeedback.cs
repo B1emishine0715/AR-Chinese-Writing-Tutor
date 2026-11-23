@@ -130,10 +130,40 @@ namespace ARCWT.XR
                 dot.SetPosition(1, ray.origin + Vector3.up * 0.0002f);
                 return;
             }
-            bool calibrating = calibrator != null && calibrator.IsCalibrating;
+            bool calibrating = calibrator != null && (calibrator.IsCalibrating || calibrator.Registration.Sampling ||
+                                                      calibrator.PivotActive);
+            if (calibrating && calibrator.UsesControllerTip || calibrator != null && calibrator.PivotActive)
+            {
+                // Touch capture: show where the measured tip is instead of a ray.
+                var tip = calibrator.PivotActive && !ControllerTip.Known
+                    ? ray.origin : ControllerTip.TipWorld(ray.origin, source.CurrentRotation);
+                beam.enabled = false;
+                dot.enabled = true;
+                dot.widthMultiplier = 0.004f;
+                dot.startColor = dot.endColor = pressed ? Color.white : new Color(1f, 0.85f, 0.2f);
+                dot.SetPosition(0, tip);
+                dot.SetPosition(1, tip + Vector3.up * 0.0002f);
+                return;
+            }
             Vector3 target;
             bool surfaceHit;
-            if (calibrating) target = calibrator.GetCapturePreview(ray, out surfaceHit);
+            if (!calibrating && UiPointer.HasRayHover)
+            {
+                // Pointing at a card: end the beam on it, in the interface colour.
+                var hover = UiPointer.RayHoverPoint;
+                var uiColor = pressed ? Color.white : new Color(0.95f, 0.45f, 0.75f);
+                beam.enabled = dot.enabled = true;
+                dot.widthMultiplier = 0.007f;
+                beam.startColor = beam.endColor = uiColor;
+                dot.startColor = dot.endColor = uiColor;
+                beam.SetPosition(0, ray.origin);
+                beam.SetPosition(1, hover);
+                var m = hover - ray.direction * 0.003f;
+                dot.SetPosition(0, m);
+                dot.SetPosition(1, m + Vector3.up * 0.0002f);
+                return;
+            }
+            if (calibrating) target = calibrator.GetCapturePreview(ray.origin, source.CurrentRotation, out surfaceHit);
             else
             {
                 surfaceHit = source.HasValidPoint;

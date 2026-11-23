@@ -34,6 +34,21 @@ namespace ARCWT.Teaching
         public int resampleCount = 32;
     }
 
+    /// <summary>Which check rejected an attempt, in the evaluator's own priority order.</summary>
+    public enum StrokeIssue
+    {
+        None,
+        TooFewPoints,
+        StartTooFar,
+        EndTooFar,
+        WrongDirection,
+        PathOffTarget,
+        PathDeviates,
+        TooShort,
+        TooLong,
+        Other
+    }
+
     /// <summary>Outcome of one comparison. Pure data.</summary>
     public readonly struct StrokeEvaluationResult
     {
@@ -65,6 +80,27 @@ namespace ARCWT.Teaching
         }
 
         public string Verdict => Passed ? "PASS" : "RETRY";
+
+        /// <summary>
+        /// The failing check as a value, so learner-facing feedback never has to parse numbers.
+        /// Classified from the reason prefixes written by <see cref="StrokeEvaluator"/> in this file.
+        /// </summary>
+        public StrokeIssue Issue
+        {
+            get
+            {
+                if (!HasValue || Passed) return StrokeIssue.None;
+                string r = FailureReason ?? string.Empty;
+                if (r.StartsWith("too few points")) return StrokeIssue.TooFewPoints;
+                if (r.StartsWith("start too far")) return StrokeIssue.StartTooFar;
+                if (r.StartsWith("end too far")) return StrokeIssue.EndTooFar;
+                if (r.StartsWith("wrong direction")) return StrokeIssue.WrongDirection;
+                if (r.StartsWith("path off target")) return StrokeIssue.PathOffTarget;
+                if (r.StartsWith("path deviates")) return StrokeIssue.PathDeviates;
+                if (r.StartsWith("length ratio")) return LengthRatio < 1f ? StrokeIssue.TooShort : StrokeIssue.TooLong;
+                return StrokeIssue.Other;
+            }
+        }
 
         public override string ToString() => HasValue
             ? $"{Verdict}  start={StartDistance:F3} end={EndDistance:F3} dir={DirectionDot:F2} " +

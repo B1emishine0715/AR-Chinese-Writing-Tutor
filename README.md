@@ -3,6 +3,18 @@
 A standalone Quest 3 passthrough AR prototype for guided Chinese character
 practice. Built with Unity **6000.6.0f1**, OpenXR and C#; Android ARM64.
 
+## In development: guided picture lessons (0.11.0)
+
+Learners now pick a picture (tree, dog, sun, fish...), anchor the paper with an
+illustrated corner guide, then learn the pictograph and the everyday word it grew
+into. Practice uses a picture card and a small coach card placed beside the sheet,
+and finishes with stars and a celebration. The mm corner-offset check now also
+works with controllers, including controller **tip-touch** capture via pivot
+calibration. The library grows from 5 to 18 characters (92 strokes). See
+[Guided learner flow](GUIDED_FLOW.md) for the design, the mapping to the
+professor's recommendations, and the headset test script. This work compiles
+but has not yet been run in Unity 6000.6 or on a headset.
+
 ## Current prototype
 
 The **0.10.0 lab build** adds registration measurements, a paper-side practice panel and optional Quest depth occlusion to the MX Ink workflow.
@@ -35,7 +47,9 @@ The latest changes include:
 | Right trigger during practice | Hold to draw; release to submit |
 | Right B | Retry the phase; restart the character after COMPLETE |
 | Right-stick click | Replay guidance; restart the demonstration after COMPLETE |
-| Left X / Y | Previous / next character |
+| Left X / Y | Previous / next character (within the current lesson) |
+| Left menu | Back to the picture gallery (guided flow) |
+| Trigger on a card, or tap it with a tip | Select in the guided flow |
 
 Practice progresses through WATCH, TRACE and WRITE for each stroke, then
 COMPLETE. Calibration uses Unity colliders or a fallback point 0.6 m along the
@@ -88,6 +102,8 @@ Application identity and version settings are restored after the build.
   and the correction to 永.
 - [Control recovery](CONTROL_RECOVERY_CHECK.md): 0.8 checks and physical
   completion-to-retry verification.
+- [Guided learner flow](GUIDED_FLOW.md): 0.11.0 design, recommendation mapping
+  and test script.
 - [Technical pillar evidence](TECHNICAL_PILLAR_EVIDENCE.md): earlier milestone
   documentation; consult the newer notes above for subsequent changes.
 
@@ -95,7 +111,7 @@ The notes reference local `Logs/` and `Builds/` artifacts, which are intentional
 excluded from Git along with Unity caches. Dates and version numbers in these
 notes describe their original verification rounds.
 
-The five original Hanzi Writer Data files, pinned upstream revision, Arphic
+The eighteen original Hanzi Writer Data files, pinned upstream revision, Arphic
 Public License and derived source are included in
 [`Assets/StreamingAssets/HanziWriterData`](Assets/StreamingAssets/HanziWriterData/README.txt).
 Regenerate the reference paths with `python3 Tools/import_character_medians.py`.

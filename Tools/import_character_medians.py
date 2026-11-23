@@ -1,4 +1,4 @@
-"""Regenerate the five built-in paths from the bundled, pinned Hanzi Writer data."""
+"""Regenerate the built-in paths from the bundled, pinned Hanzi Writer data."""
 import json
 from pathlib import Path
 
@@ -11,12 +11,34 @@ GLYPHS = [
     ('大', 'Da', ['横 (héng)', '撇 (piě)', '捺 (nà)']),
     ('木', 'Mu', ['横 (héng)', '竖 (shù)', '撇 (piě)', '捺 (nà)']),
     ('永', 'Yong', ['点 (diǎn)', '横折钩 (héng zhé gōu)', '横撇 (héng piě)', '撇 (piě)', '捺 (nà)']),
+    # Picture lessons, added 2026-11-22. Same pinned revision and license.
+    ('人', 'Ren', ['撇 (piě)', '捺 (nà)']),
+    ('山', 'Shan', ['竖 (shù)', '竖折 (shù zhé)', '竖 (shù)']),
+    ('日', 'Ri', ['竖 (shù)', '横折 (héng zhé)', '横 (héng)', '横 (héng)']),
+    ('月', 'Yue', ['竖撇 (shù piě)', '横折钩 (héng zhé gōu)', '横 (héng)', '横 (héng)']),
+    ('水', 'Shui', ['竖钩 (shù gōu)', '横撇 (héng piě)', '撇 (piě)', '捺 (nà)']),
+    ('火', 'Huo', ['点 (diǎn)', '撇 (piě)', '撇 (piě)', '捺 (nà)']),
+    ('林', 'Lin', ['横 (héng)', '竖 (shù)', '撇 (piě)', '点 (diǎn)',
+                   '横 (héng)', '竖 (shù)', '撇 (piě)', '捺 (nà)']),
+    ('森', 'Sen', ['横 (héng)', '竖 (shù)', '撇 (piě)', '点 (diǎn)',
+                   '横 (héng)', '竖 (shù)', '撇 (piě)', '点 (diǎn)',
+                   '横 (héng)', '竖 (shù)', '撇 (piě)', '捺 (nà)']),
+    ('犬', 'Quan', ['横 (héng)', '撇 (piě)', '捺 (nà)', '点 (diǎn)']),
+    ('狗', 'Gou', ['撇 (piě)', '弯钩 (wān gōu)', '撇 (piě)', '撇 (piě)',
+                   '横折钩 (héng zhé gōu)', '竖 (shù)', '横折 (héng zhé)', '横 (héng)']),
+    ('猫', 'Mao', ['撇 (piě)', '弯钩 (wān gōu)', '撇 (piě)', '横 (héng)', '竖 (shù)', '竖 (shù)',
+                   '竖 (shù)', '横折 (héng zhé)', '横 (héng)', '竖 (shù)', '横 (héng)']),
+    ('鱼', 'Yu', ['撇 (piě)', '横撇 (héng piě)', '竖 (shù)', '横折 (héng zhé)',
+                  '横 (héng)', '竖 (shù)', '横 (héng)', '横 (héng)']),
+    ('鸟', 'Niao', ['撇 (piě)', '横折钩 (héng zhé gōu)', '点 (diǎn)',
+                    '竖折折钩 (shù zhé zhé gōu)', '横 (héng)']),
 ]
 
 lines = [
     '// Derived from Hanzi Writer Data / Make Me a Hanzi / Arphic font data.',
     '// Copyright (C) 1999 Arphic Technology Co., Ltd. Arphic Public License.',
-    '// Modified 2026-10-15: select five characters, add stroke names, convert medians',
+    '// Modified 2026-10-15 (five characters) and 2026-11-22 (13 picture-lesson characters):',
+    '// select characters, add stroke names, convert medians',
     '// to normalized character-box coordinates (x/1024, (y+124)/1024).',
     '// No points removed, reordered or smoothed. No warranty.',
     '// Upstream: https://github.com/chanind/hanzi-writer-data/tree/' + REVISION,

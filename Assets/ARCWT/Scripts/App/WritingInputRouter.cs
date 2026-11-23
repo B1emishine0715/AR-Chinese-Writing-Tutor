@@ -43,6 +43,15 @@ namespace ARCWT.App
         public static void RaiseCalibrationSucceeded(Vector2 sizeMeters) =>
             CalibrationSucceeded?.Invoke(sizeMeters);
 
+        /// <summary>Clear static status at the start of every play session (domain reload is off).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay()
+        {
+            Reset();
+            ControllerTipKnown = false;
+            DepthDetail = null;
+        }
+
         public static void Reset()
         {
             State = "Idle";
@@ -51,7 +60,103 @@ namespace ARCWT.App
             SizeMeters = Vector2.zero;
             Error = null;
             RegistrationDetail = null;
+            CapturedCount = 0;
+            Method = CaptureMethod.ControllerRay;
+            Pivot = default;
+            Registration = default;
         }
+
+        // ---- guided-flow additions (published by the XR calibrator) ----------------------
+
+        /// <summary>Corners captured so far in the current calibration (0..3).</summary>
+        public static int CapturedCount;
+
+        /// <summary>How corners are being captured right now.</summary>
+        public static CaptureMethod Method = CaptureMethod.ControllerRay;
+
+        /// <summary>True when a controller tip offset has been measured (pivot calibration).</summary>
+        public static bool ControllerTipKnown;
+
+        /// <summary>Live state of the controller-tip pivot calibration.</summary>
+        public static PivotStatus Pivot;
+
+        /// <summary>Live state of the independent corner-offset (registration) check.</summary>
+        public static RegistrationStatus Registration;
+
+        /// <summary>A calibration corner was captured (for audio/haptic ticks).</summary>
+        public static event System.Action CornerCaptured;
+        public static void RaiseCornerCaptured() => CornerCaptured?.Invoke();
+
+        // Requests from App-side UI to the XR calibrator, which subscribes to them.
+        public static event System.Action CalibrationRequested;
+        public static event System.Action RegistrationCheckRequested;
+        public static event System.Action<CaptureMethod> CaptureMethodRequested;
+        public static event System.Action PivotCalibrationRequested;
+        public static event System.Action CancelCaptureRequested;
+
+        public static void RequestCalibration() => CalibrationRequested?.Invoke();
+        public static void RequestRegistrationCheck() => RegistrationCheckRequested?.Invoke();
+        public static void RequestCaptureMethod(CaptureMethod method) => CaptureMethodRequested?.Invoke(method);
+        public static void RequestPivotCalibration() => PivotCalibrationRequested?.Invoke();
+
+        /// <summary>Stop any capture in progress, keeping the last good calibration.</summary>
+        public static void RequestCancelCapture() => CancelCaptureRequested?.Invoke();
+
+        /// <summary>True while corners, registration touches or pivot samples are being captured.</summary>
+        public static bool Capturing =>
+            (State != null && State.StartsWith("Capture")) || Registration.Sampling || Pivot.Active;
+    }
+
+    /// <summary>How the calibrator turns a press into a world point.</summary>
+    public enum CaptureMethod
+    {
+        /// <summary>Ray from the controller to the first surface hit (the original method).</summary>
+        ControllerRay,
+
+        /// <summary>The physical controller tip touching the paper (needs a measured tip offset).</summary>
+        ControllerTip,
+
+        /// <summary>The tracked MX Ink tip touching the paper.</summary>
+        PenTip
+    }
+
+    /// <summary>Controller-tip pivot calibration progress, for the anchoring guide.</summary>
+    public struct PivotStatus
+    {
+        public bool Active;
+        public bool Recording;
+        public int Samples;
+        /// <summary>0..1 coverage of the tilt needed for a good solve.</summary>
+        public float Progress;
+        public bool HasResult;
+        public bool Accepted;
+        public float RmsMillimetres;
+        public string Message;
+    }
+
+    /// <summary>Independent corner-touch registration check, for the coach card and anchoring guide.</summary>
+    public struct RegistrationStatus
+    {
+        public bool Sampling;
+        public bool FollowUp;
+        public int Corner;
+        public string CornerName;
+        public bool BaselineDone;
+        public float BaselineMaxMm;
+        public bool FollowUpReady;
+        public float SecondsUntilFollowUp;
+        public bool FollowUpDone;
+        public float FollowUpMaxMm;
+        public float MaxDriftMm;
+        /// <summary>Planar offsets of the most recent set, TL/TR/BL/BR; negative = not sampled.</summary>
+        public float[] LastPlanarMm;
+    }
+
+    /// <summary>App-wide navigation requests from hardware buttons in the XR assembly.</summary>
+    public static class LessonNavigation
+    {
+        public static event System.Action HomeRequested;
+        public static void RequestHome() => HomeRequested?.Invoke();
     }
 
     /// <summary>

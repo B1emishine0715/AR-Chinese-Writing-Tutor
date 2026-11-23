@@ -67,6 +67,17 @@ namespace ARCWT.XR
         /// <summary>Current ray, exposed so a debug visual can draw it.</summary>
         public Ray CurrentRay { get; private set; }
 
+        /// <summary>Current pointer orientation (the ray alone cannot recover the controller tip).</summary>
+        public Quaternion CurrentRotation { get; private set; } = Quaternion.identity;
+
+        XrUiPointer uiPointer;
+
+        void OnEnable()
+        {
+            uiPointer ??= new XrUiPointer(this);
+            ARCWT.App.UiPointer.Register(uiPointer);
+        }
+
         public bool HasPose { get; private set; }
 
         /// <summary>Set by the calibrator so aiming at corners never draws ink.</summary>
@@ -98,6 +109,7 @@ namespace ARCWT.XR
 
         void OnDisable()
         {
+            if (uiPointer != null) ARCWT.App.UiPointer.Unregister(uiPointer);
             // Never leave a stroke dangling when the source is switched away from.
             CancelStroke();
             HasValidPoint = false;
@@ -138,6 +150,7 @@ namespace ARCWT.XR
             if (HasPose)
             {
                 CurrentRay = new Ray(position, rotation * Vector3.forward);
+                CurrentRotation = rotation;
                 Vector2 normalized;
                 Vector3 worldPoint;
                 bool hit = UsingPen

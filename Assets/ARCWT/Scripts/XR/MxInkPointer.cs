@@ -84,7 +84,9 @@ namespace ARCWT.XR
             if (calibrator != null)
             {
                 calibrator.CancelCalibration();
-                if (IsPen) calibrator.StartCalibration();
+                // Without the guided flow, a new pen starts calibrating at once (lab behaviour).
+                // With it, the flow asks for anchoring after the learner has chosen a picture.
+                if (IsPen && LessonFlow.Active == null) calibrator.StartCalibration();
             }
             Debug.Log($"[ARCWT-MXINK] source={Description}, device={device?.deviceId}");
         }
@@ -193,9 +195,7 @@ namespace ARCWT.XR
                 if (!calibrating && lesson != null)
                 {
                     writingSource?.CancelStroke();
-                    int index = 0;
-                    for (int i = 0; i < lesson.Library.Count; i++) if (lesson.Library.Glyphs[i] == lesson.Glyph) index = i;
-                    lesson.SelectCharacterAt((index + 1) % lesson.Library.Count);
+                    lesson.StepCharacter(+1);
                     Pulse(0.2f, 0.04f);
                 }
             }

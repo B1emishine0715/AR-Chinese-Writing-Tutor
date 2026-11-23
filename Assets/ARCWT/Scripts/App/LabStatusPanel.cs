@@ -97,6 +97,10 @@ namespace ARCWT.App
         void LateUpdate()
         {
             bool visible = showInPcMode || PcDevelopmentMode.Current != ExecutionMode.PcDevelopment;
+            // The guided flow's coach card replaces the compact practice view; this panel then
+            // only appears as the detailed diagnostics view, on the other side of the sheet.
+            bool guided = LessonFlow.Active != null && LessonFlow.Active.Controller == controller && controller != null;
+            if (guided && !showDiagnostics) visible = false;
             if (visible) EnsureBuilt();
             if (root != null && root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
             if (!visible || root == null) return;
@@ -321,10 +325,15 @@ namespace ARCWT.App
         {
             if (paper == null) return;
             if (root.parent != paper.transform) root.SetParent(paper.transform, false);
-            root.localPosition = new Vector3(-paper.WidthMeters * 0.5f - paperGapMeters, 0f,
+            bool guided = LessonFlow.Active != null && LessonFlow.Active.Controller == controller && controller != null;
+            // Reader's right in paper-local x is -VisibleFaceLocalZ. Guided: opposite the coach card.
+            float readerRight = -paper.VisibleFaceLocalZ;
+            float side = guided ? readerRight * (LessonFlow.Active.RightHanded ? 1f : -1f) : -1f;
+            root.localPosition = new Vector3(side * (paper.WidthMeters * 0.5f + paperGapMeters), 0f,
                 paper.VisibleFaceLocalZ * 0.004f);
             root.localRotation = paper.VisibleFaceLocalZ < 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
-            panelRect.pivot = new Vector2(paper.VisibleFaceLocalZ < 0f ? 1f : 0f, 0.5f);
+            bool leftPivot = (paper.VisibleFaceLocalZ < 0f) == (side < 0f);
+            panelRect.pivot = new Vector2(leftPivot ? 1f : 0f, 0.5f);
         }
     }
 }

@@ -41,6 +41,7 @@ namespace ARCWT.App
 
         AudioSource output;
         AudioClip passClip, retryClip, completeClip, calibratedClip;
+        AudioClip hoverClip, clickClip, selectClip, cornerClip;
         float nextAllowedCue;
         string lastCueName;
 
@@ -70,6 +71,7 @@ namespace ARCWT.App
             // disabled the subscription would otherwise survive into the next play session and
             // fire on a destroyed component.
             PaperCalibrationStatus.CalibrationSucceeded += OnCalibrationSucceeded;
+            PaperCalibrationStatus.CornerCaptured += OnCornerCaptured;
         }
 
         void OnDisable()
@@ -80,6 +82,7 @@ namespace ARCWT.App
                 controller.CharacterCompleted -= OnCharacterCompleted;
             }
             PaperCalibrationStatus.CalibrationSucceeded -= OnCalibrationSucceeded;
+            PaperCalibrationStatus.CornerCaptured -= OnCornerCaptured;
         }
 
         // ---- events -------------------------------------------------------------------------
@@ -99,9 +102,27 @@ namespace ARCWT.App
 
         void OnCalibrationSucceeded(Vector2 _) => Play(calibratedClip, "calibrated");
 
+        // A short tick confirms each captured corner without looking away from the paper.
+        void OnCornerCaptured() => Play(cornerClip, "corner", 0.6f);
+
+        /// <summary>
+        /// Interface sounds for the guided flow: "hover", "click", "select". Quieter than the
+        /// teaching cues so they never compete with a verdict.
+        /// </summary>
+        public void PlayUi(string cue)
+        {
+            EnsureOutput();
+            switch (cue)
+            {
+                case "hover": Play(hoverClip, "ui-hover", 0.25f); break;
+                case "click": Play(clickClip, "ui-click", 0.5f); break;
+                case "select": Play(selectClip, "ui-select", 0.6f); break;
+            }
+        }
+
         // ---- playback -----------------------------------------------------------------------
 
-        void Play(AudioClip clip, string cueName)
+        void Play(AudioClip clip, string cueName, float gain = 1f)
         {
             if (!audioEnabled || clip == null) return;
 
@@ -113,7 +134,7 @@ namespace ARCWT.App
             EnsureOutput();
             if (output == null) return;
 
-            output.PlayOneShot(clip, volume);
+            output.PlayOneShot(clip, volume * gain);
             CueCount++;
             LastCue = cueName;
             Debug.Log($"[ARCWT-LAB] audio cue {cueName}");
@@ -136,6 +157,10 @@ namespace ARCWT.App
             if (retryClip == null) retryClip = Chime("ARCWT_Retry", new[] { 300f, 220f }, 0.11f);
             if (completeClip == null) completeClip = Chime("ARCWT_Complete", new[] { 660f, 880f, 1175f }, 0.10f);
             if (calibratedClip == null) calibratedClip = Chime("ARCWT_Calibrated", new[] { 520f, 780f }, 0.08f);
+            if (hoverClip == null) hoverClip = Chime("ARCWT_Hover", new[] { 1320f }, 0.025f);
+            if (clickClip == null) clickClip = Chime("ARCWT_Click", new[] { 990f, 1320f }, 0.03f);
+            if (selectClip == null) selectClip = Chime("ARCWT_Select", new[] { 523f, 659f, 784f, 1047f }, 0.06f);
+            if (cornerClip == null) cornerClip = Chime("ARCWT_Corner", new[] { 1175f }, 0.04f);
         }
 
         // ---- synthesis ----------------------------------------------------------------------

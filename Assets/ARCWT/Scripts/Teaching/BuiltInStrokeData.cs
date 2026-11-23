@@ -1,6 +1,7 @@
 // Derived from Hanzi Writer Data / Make Me a Hanzi / Arphic font data.
 // Copyright (C) 1999 Arphic Technology Co., Ltd. Arphic Public License.
-// Modified 2026-10-15: select five characters, add stroke names, convert medians
+// Modified 2026-10-15 (five characters) and 2026-11-22 (13 picture-lesson characters):
+// select characters, add stroke names, convert medians
 // to normalized character-box coordinates (x/1024, (y+124)/1024).
 // No points removed, reordered or smoothed. No warranty.
 // Upstream: https://github.com/chanind/hanzi-writer-data/tree/68d10a4b21150cae5e1ebbd223eed289cf32d90c
@@ -62,6 +63,212 @@ namespace ARCWT.Teaching
                 P(725, 621), P(743, 596), P(749, 578), P(743, 570), P(656, 489), P(569, 421), P(569, 415)),
             new StrokeDefinition("捺 (nà)",
                 P(532, 441), P(551, 399), P(568, 378), P(678, 259), P(750, 194), P(801, 163), P(954, 145)),
+        };
+
+        internal static StrokeDefinition[] Ren() => new[]
+        {
+            new StrokeDefinition("撇 (piě)",
+                P(483, 736), P(508, 702), P(511, 678), P(473, 552), P(408, 416), P(328, 303), P(271, 244), P(144, 139), P(72, 95)),
+            new StrokeDefinition("捺 (nà)",
+                P(474, 477), P(477, 459), P(490, 439), P(571, 333), P(691, 200), P(753, 145), P(798, 119), P(986, 90)),
+        };
+
+        internal static StrokeDefinition[] Shan() => new[]
+        {
+            new StrokeDefinition("竖 (shù)",
+                P(472, 748), P(525, 700), P(514, 235), P(493, 208)),
+            new StrokeDefinition("竖折 (shù zhé)",
+                P(196, 398), P(217, 379), P(239, 340), P(243, 263), P(233, 126), P(282, 127), P(380, 155), P(575, 197), P(710, 218), P(772, 221), P(788, 237)),
+            new StrokeDefinition("竖 (shù)",
+                P(810, 490), P(826, 477), P(849, 433), P(798, 57)),
+        };
+
+        internal static StrokeDefinition[] Ri() => new[]
+        {
+            new StrokeDefinition("竖 (shù)",
+                P(284, 684), P(321, 646), P(328, 617), P(332, 516), P(323, 261), P(302, 136), P(302, 70)),
+            new StrokeDefinition("横折 (héng zhé)",
+                P(359, 660), P(374, 648), P(388, 650), P(635, 703), P(668, 687), P(690, 665), P(699, 450), P(699, 159), P(685, 105), P(688, 37)),
+            new StrokeDefinition("横 (héng)",
+                P(357, 413), P(369, 404), P(398, 404), P(534, 432), P(581, 431)),
+            new StrokeDefinition("横 (héng)",
+                P(340, 106), P(355, 119), P(432, 130), P(585, 147), P(632, 143)),
+        };
+
+        internal static StrokeDefinition[] Yue() => new[]
+        {
+            new StrokeDefinition("竖撇 (shù piě)",
+                P(339, 773), P(379, 742), P(387, 685), P(385, 504), P(366, 342), P(341, 259), P(296, 169), P(236, 93), P(184, 43), P(145, 17)),
+            new StrokeDefinition("横折钩 (héng zhé gōu)",
+                P(415, 764), P(429, 752), P(503, 762), P(634, 796), P(666, 780), P(681, 758), P(687, 291), P(683, 93), P(664, 56), P(632, 63), P(538, 104)),
+            new StrokeDefinition("横 (héng)",
+                P(417, 542), P(430, 550), P(535, 566), P(588, 564)),
+            new StrokeDefinition("横 (héng)",
+                P(399, 368), P(413, 375), P(535, 394), P(588, 392)),
+        };
+
+        internal static StrokeDefinition[] Shui() => new[]
+        {
+            new StrokeDefinition("竖钩 (shù gōu)",
+                P(473, 814), P(500, 795), P(521, 770), P(508, 455), P(507, 91), P(485, 42), P(442, 56), P(371, 91), P(369, 98), P(358, 98)),
+            new StrokeDefinition("横撇 (héng piě)",
+                P(147, 491), P(209, 482), P(354, 512), P(381, 505), P(392, 495), P(384, 459), P(353, 387), P(280, 261), P(187, 160), P(113, 110)),
+            new StrokeDefinition("撇 (piě)",
+                P(737, 682), P(750, 671), P(766, 637), P(721, 583), P(591, 461), P(590, 452)),
+            new StrokeDefinition("捺 (nà)",
+                P(539, 500), P(550, 465), P(618, 387), P(729, 271), P(782, 229), P(820, 207), P(990, 185)),
+        };
+
+        internal static StrokeDefinition[] Huo() => new[]
+        {
+            new StrokeDefinition("点 (diǎn)",
+                P(216, 534), P(299, 440), P(316, 391)),
+            new StrokeDefinition("撇 (piě)",
+                P(714, 618), P(736, 593), P(744, 571), P(696, 522), P(587, 433)),
+            new StrokeDefinition("撇 (piě)",
+                P(436, 773), P(475, 753), P(497, 733), P(503, 713), P(488, 443), P(470, 321), P(456, 275), P(418, 195), P(368, 138), P(279, 78), P(174, 36)),
+            new StrokeDefinition("捺 (nà)",
+                P(513, 375), P(521, 341), P(606, 223), P(689, 127), P(745, 76), P(768, 60), P(934, 25)),
+        };
+
+        internal static StrokeDefinition[] Lin() => new[]
+        {
+            new StrokeDefinition("横 (héng)",
+                P(109, 490), P(150, 485), P(193, 490), P(333, 519), P(369, 533), P(429, 535)),
+            new StrokeDefinition("竖 (shù)",
+                P(263, 792), P(289, 770), P(312, 739), P(298, 259), P(283, 104), P(284, 23)),
+            new StrokeDefinition("撇 (piě)",
+                P(279, 478), P(271, 472), P(255, 404), P(211, 327), P(141, 228), P(65, 146)),
+            new StrokeDefinition("点 (diǎn)",
+                P(328, 412), P(342, 396), P(385, 371), P(399, 351)),
+            new StrokeDefinition("横 (héng)",
+                P(481, 529), P(504, 524), P(557, 526), P(667, 552), P(765, 585), P(822, 591), P(835, 586)),
+            new StrokeDefinition("竖 (shù)",
+                P(589, 829), P(642, 775), P(634, 321), P(619, -17)),
+            new StrokeDefinition("撇 (piě)",
+                P(606, 508), P(588, 435), P(540, 356), P(456, 249), P(390, 182)),
+            new StrokeDefinition("捺 (nà)",
+                P(661, 475), P(674, 439), P(718, 380), P(829, 253), P(856, 239), P(985, 205)),
+        };
+
+        internal static StrokeDefinition[] Sen() => new[]
+        {
+            new StrokeDefinition("横 (héng)",
+                P(298, 689), P(337, 683), P(385, 685), P(490, 700), P(646, 734), P(691, 734)),
+            new StrokeDefinition("竖 (shù)",
+                P(460, 845), P(486, 826), P(501, 805), P(487, 492), P(493, 445)),
+            new StrokeDefinition("撇 (piě)",
+                P(466, 674), P(441, 623), P(380, 558), P(305, 503), P(247, 476)),
+            new StrokeDefinition("点 (diǎn)",
+                P(523, 683), P(598, 617), P(700, 551), P(772, 539), P(856, 539)),
+            new StrokeDefinition("横 (héng)",
+                P(131, 297), P(189, 291), P(375, 333), P(417, 338), P(439, 334)),
+            new StrokeDefinition("竖 (shù)",
+                P(288, 426), P(316, 394), P(321, 340), P(314, 136), P(303, 25), P(308, -31)),
+            new StrokeDefinition("撇 (piě)",
+                P(293, 291), P(285, 284), P(276, 238), P(216, 154), P(152, 87), P(73, 30)),
+            new StrokeDefinition("点 (diǎn)",
+                P(350, 243), P(358, 227), P(399, 205), P(416, 184)),
+            new StrokeDefinition("横 (héng)",
+                P(488, 341), P(544, 336), P(770, 380), P(812, 384), P(847, 378)),
+            new StrokeDefinition("竖 (shù)",
+                P(609, 476), P(650, 433), P(642, -32)),
+            new StrokeDefinition("撇 (piě)",
+                P(619, 323), P(598, 250), P(545, 178), P(477, 107), P(416, 66)),
+            new StrokeDefinition("捺 (nà)",
+                P(675, 303), P(682, 278), P(725, 228), P(845, 113), P(985, 84)),
+        };
+
+        internal static StrokeDefinition[] Quan() => new[]
+        {
+            new StrokeDefinition("横 (héng)",
+                P(207, 459), P(265, 448), P(666, 519), P(713, 522), P(763, 513)),
+            new StrokeDefinition("撇 (piě)",
+                P(441, 803), P(477, 783), P(496, 763), P(501, 745), P(482, 486), P(462, 377), P(437, 294), P(389, 202), P(339, 143), P(235, 70), P(142, 29)),
+            new StrokeDefinition("捺 (nà)",
+                P(508, 443), P(514, 403), P(546, 350), P(630, 229), P(728, 110), P(786, 63), P(968, 19)),
+            new StrokeDefinition("点 (diǎn)",
+                P(668, 719), P(765, 672), P(794, 636)),
+        };
+
+        internal static StrokeDefinition[] Gou() => new[]
+        {
+            new StrokeDefinition("撇 (piě)",
+                P(362, 767), P(382, 721), P(326, 633), P(233, 536), P(131, 472)),
+            new StrokeDefinition("弯钩 (wān gōu)",
+                P(183, 726), P(193, 705), P(232, 677), P(263, 643), P(309, 565), P(337, 473), P(348, 411), P(351, 341), P(343, 189), P(328, 120), P(313, 90), P(297, 76), P(202, 128)),
+            new StrokeDefinition("撇 (piě)",
+                P(309, 482), P(297, 412), P(235, 327), P(159, 249), P(66, 183)),
+            new StrokeDefinition("撇 (piě)",
+                P(586, 805), P(604, 791), P(624, 758), P(597, 698), P(559, 629), P(492, 532), P(431, 467)),
+            new StrokeDefinition("横折钩 (héng zhé gōu)",
+                P(523, 530), P(776, 591), P(809, 581), P(842, 552), P(825, 258), P(804, 131), P(786, 76), P(769, 46), P(740, 21), P(614, 85)),
+            new StrokeDefinition("竖 (shù)",
+                P(424, 405), P(446, 386), P(458, 362), P(488, 214)),
+            new StrokeDefinition("横折 (héng zhé)",
+                P(476, 401), P(487, 394), P(602, 419), P(629, 400), P(635, 391), P(610, 310), P(586, 295)),
+            new StrokeDefinition("横 (héng)",
+                P(505, 242), P(521, 254), P(569, 266), P(636, 264)),
+        };
+
+        internal static StrokeDefinition[] Mao() => new[]
+        {
+            new StrokeDefinition("撇 (piě)",
+                P(338, 780), P(355, 759), P(364, 734), P(314, 640), P(215, 520), P(132, 463)),
+            new StrokeDefinition("弯钩 (wān gōu)",
+                P(160, 697), P(180, 673), P(227, 648), P(259, 622), P(307, 558), P(322, 524), P(340, 452), P(353, 347), P(352, 244), P(343, 172), P(331, 115), P(312, 72), P(290, 51), P(191, 108)),
+            new StrokeDefinition("撇 (piě)",
+                P(304, 482), P(295, 412), P(259, 358), P(166, 246), P(71, 163)),
+            new StrokeDefinition("横 (héng)",
+                P(396, 573), P(469, 568), P(584, 591), P(814, 624), P(874, 625), P(920, 610)),
+            new StrokeDefinition("竖 (shù)",
+                P(499, 681), P(538, 652), P(565, 455)),
+            new StrokeDefinition("竖 (shù)",
+                P(721, 793), P(739, 784), P(765, 751), P(730, 585), P(695, 465)),
+            new StrokeDefinition("竖 (shù)",
+                P(416, 385), P(443, 362), P(463, 326), P(484, 118), P(500, 52)),
+            new StrokeDefinition("横折 (héng zhé)",
+                P(471, 378), P(500, 363), P(802, 421), P(832, 412), P(844, 400), P(857, 385), P(846, 282), P(821, 118), P(802, 83), P(803, 26)),
+            new StrokeDefinition("横 (héng)",
+                P(538, 232), P(690, 259), P(742, 254)),
+            new StrokeDefinition("竖 (shù)",
+                P(615, 360), P(640, 342), P(644, 291), P(641, 157), P(625, 135)),
+            new StrokeDefinition("横 (héng)",
+                P(519, 90), P(530, 98), P(567, 104), P(703, 122), P(770, 124)),
+        };
+
+        internal static StrokeDefinition[] Yu() => new[]
+        {
+            new StrokeDefinition("撇 (piě)",
+                P(442, 848), P(458, 823), P(462, 798), P(417, 738), P(330, 647), P(270, 598), P(233, 576)),
+            new StrokeDefinition("横撇 (héng piě)",
+                P(426, 699), P(464, 702), P(572, 727), P(598, 726), P(628, 711), P(575, 624), P(506, 540)),
+            new StrokeDefinition("竖 (shù)",
+                P(242, 506), P(275, 481), P(285, 457), P(351, 187)),
+            new StrokeDefinition("横折 (héng zhé)",
+                P(306, 502), P(329, 490), P(428, 511), P(644, 543), P(704, 541), P(717, 531), P(742, 496), P(721, 428), P(695, 301), P(671, 235), P(676, 204)),
+            new StrokeDefinition("横 (héng)",
+                P(382, 360), P(424, 361), P(559, 387), P(600, 390), P(622, 383)),
+            new StrokeDefinition("竖 (shù)",
+                P(473, 498), P(500, 476), P(503, 456), P(501, 282), P(486, 261)),
+            new StrokeDefinition("横 (héng)",
+                P(372, 213), P(389, 223), P(617, 251), P(636, 262)),
+            new StrokeDefinition("横 (héng)",
+                P(99, 75), P(168, 54), P(457, 89), P(803, 112), P(853, 104), P(909, 81)),
+        };
+
+        internal static StrokeDefinition[] Niao() => new[]
+        {
+            new StrokeDefinition("撇 (piě)",
+                P(425, 861), P(437, 854), P(454, 827), P(391, 737), P(375, 726), P(372, 713), P(360, 712)),
+            new StrokeDefinition("横折钩 (héng zhé gōu)",
+                P(388, 663), P(396, 680), P(578, 722), P(627, 726), P(648, 720), P(666, 702), P(643, 563), P(623, 495), P(600, 470), P(514, 516)),
+            new StrokeDefinition("点 (diǎn)",
+                P(426, 620), P(479, 585), P(498, 560)),
+            new StrokeDefinition("竖折折钩 (shù zhé zhé gōu)",
+                P(307, 715), P(339, 681), P(347, 655), P(336, 433), P(338, 341), P(382, 335), P(570, 367), P(729, 380), P(801, 375), P(824, 361), P(838, 344), P(789, 105), P(764, 42), P(735, 15), P(695, 31), P(617, 78)),
+            new StrokeDefinition("横 (héng)",
+                P(115, 173), P(140, 163), P(174, 160), P(299, 184), P(599, 219), P(684, 197)),
         };
 
     }

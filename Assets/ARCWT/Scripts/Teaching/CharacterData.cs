@@ -67,12 +67,13 @@ namespace ARCWT.Teaching
 
         bool TryGet(string glyph, out CharacterDefinition character);
 
-        /// <summary>Zero-based lookup used by the 1-5 development selector.</summary>
+        /// <summary>Zero-based lookup used by the development selector.</summary>
         bool TryGetAt(int index, out CharacterDefinition character);
     }
 
     /// <summary>
-    /// Five teaching characters with ordered median paths from Hanzi Writer Data.
+    /// Teaching characters with ordered median paths from Hanzi Writer Data: the original five
+    /// (一 十 大 木 永) followed by the picture-lesson characters.
     /// Provenance and the Arphic Public License are bundled in StreamingAssets/HanziWriterData.
     /// These centerlines teach stroke structure and direction, not brush pressure or outlines.
     /// Coordinates are normalized: (0,0) bottom-left, (1,1) top-right, y up.
@@ -84,6 +85,19 @@ namespace ARCWT.Teaching
         public const string Da = "大";
         public const string Mu = "木";
         public const string Yong = "永";
+        public const string Ren = "人";
+        public const string Shan = "山";
+        public const string Ri = "日";
+        public const string Yue = "月";
+        public const string Shui = "水";
+        public const string Huo = "火";
+        public const string Lin = "林";
+        public const string Sen = "森";
+        public const string Quan = "犬";
+        public const string Gou = "狗";
+        public const string Mao = "猫";
+        public const string Yu = "鱼";
+        public const string Niao = "鸟";
 
         readonly Dictionary<string, CharacterDefinition> characters =
             new Dictionary<string, CharacterDefinition>();
@@ -97,6 +111,22 @@ namespace ARCWT.Teaching
             Add(CreateDa());
             Add(CreateMu());
             Add(CreateYong());
+
+            // Picture lessons. Appended after the original five so the 1-5 development keys
+            // and existing lab notes keep their meaning.
+            Add(new CharacterDefinition(Ren, "rén", "person", BuiltInStrokeData.Ren()));
+            Add(new CharacterDefinition(Shan, "shān", "mountain", BuiltInStrokeData.Shan()));
+            Add(new CharacterDefinition(Ri, "rì", "sun", BuiltInStrokeData.Ri()));
+            Add(new CharacterDefinition(Yue, "yuè", "moon", BuiltInStrokeData.Yue()));
+            Add(new CharacterDefinition(Shui, "shuǐ", "water", BuiltInStrokeData.Shui()));
+            Add(new CharacterDefinition(Huo, "huǒ", "fire", BuiltInStrokeData.Huo()));
+            Add(new CharacterDefinition(Lin, "lín", "woods", BuiltInStrokeData.Lin()));
+            Add(new CharacterDefinition(Sen, "sēn", "forest", BuiltInStrokeData.Sen()));
+            Add(new CharacterDefinition(Quan, "quǎn", "dog", BuiltInStrokeData.Quan()));
+            Add(new CharacterDefinition(Gou, "gǒu", "dog", BuiltInStrokeData.Gou()));
+            Add(new CharacterDefinition(Mao, "māo", "cat", BuiltInStrokeData.Mao()));
+            Add(new CharacterDefinition(Yu, "yú", "fish", BuiltInStrokeData.Yu()));
+            Add(new CharacterDefinition(Niao, "niǎo", "bird", BuiltInStrokeData.Niao()));
         }
 
         void Add(CharacterDefinition character)

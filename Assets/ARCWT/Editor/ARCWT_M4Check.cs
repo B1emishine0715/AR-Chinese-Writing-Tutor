@@ -35,6 +35,9 @@ namespace ARCWT.EditorTools
 
         public static void Run()
         {
+            // Fixtures build their own lessons; a scene-installed guided flow would compete
+            // with them for the static UI pointer and LessonFlow.Active.
+            LessonFlow.AutoInstall = false;
             EditorApplication.update += Pump;
             Debug.Log("[M4] armed");
         }
@@ -268,14 +271,38 @@ namespace ARCWT.EditorTools
 
             MxInkCheck.Run((what, success) => Check("L. MX Ink", what, success));
             yield return null;
+
+            FlowCheck.Run((what, success) => Check("M. guided flow", what, success));
+            yield return null;
         }
 
         static void CharacterAudit()
         {
             const string g = "J. character audit";
             var library = new BuiltInCharacterLibrary();
-            Equal(g, "library contains five characters", 5, library.Count);
-            var expectedNames = new[] { "横", "横|竖", "横|撇|捺", "横|竖|撇|捺", "点|横折钩|横撇|撇|捺" };
+            Equal(g, "library contains eighteen characters", 18, library.Count);
+            // Original five, then the picture-lesson characters, in library order.
+            var expectedNames = new[]
+            {
+                "横",
+                "横|竖",
+                "横|撇|捺",
+                "横|竖|撇|捺",
+                "点|横折钩|横撇|撇|捺",
+                "撇|捺",
+                "竖|竖折|竖",
+                "竖|横折|横|横",
+                "竖撇|横折钩|横|横",
+                "竖钩|横撇|撇|捺",
+                "点|撇|撇|捺",
+                "横|竖|撇|点|横|竖|撇|捺",
+                "横|竖|撇|点|横|竖|撇|点|横|竖|撇|捺",
+                "横|撇|捺|点",
+                "撇|弯钩|撇|撇|横折钩|竖|横折|横",
+                "撇|弯钩|撇|横|竖|竖|竖|横折|横|竖|横",
+                "撇|横撇|竖|横折|横|竖|横|横",
+                "撇|横折钩|点|竖折折钩|横",
+            };
             var smooth = typeof(StrokeGuideRenderer).GetMethod("Smooth", BindingFlags.NonPublic | BindingFlags.Static);
             for (int c = 0; c < library.Count; c++)
             {
@@ -580,9 +607,9 @@ namespace ARCWT.EditorTools
             controls.ProcessButtons(false, false, false, false);
             f.Controller.SelectCharacterAt(0);
             controls.ProcessButtons(false, false, true, false);
-            Equal(g, "X wraps first to last", BuiltInCharacterLibrary.Yong, f.Controller.Glyph);
+            Equal(g, "X wraps first to last", BuiltInCharacterLibrary.Niao, f.Controller.Glyph);
             controls.ProcessButtons(false, false, true, false);
-            Equal(g, "held X does not skip characters", BuiltInCharacterLibrary.Yong, f.Controller.Glyph);
+            Equal(g, "held X does not skip characters", BuiltInCharacterLibrary.Niao, f.Controller.Glyph);
             controls.ProcessButtons(false, false, false, false);
             controls.ProcessButtons(false, false, false, true);
             Equal(g, "Y wraps last to first", BuiltInCharacterLibrary.Yi, f.Controller.Glyph);

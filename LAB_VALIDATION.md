@@ -41,8 +41,15 @@ Pair rows by trial ID and corner. `T0` and `T5` identify the baseline and
 follow-up. `since_calibration_s` records when each point was captured. The
 five-minute timer starts when the baseline set finishes.
 
+From 0.11.0 the check also runs with controllers (from the guided flow's *Check
+accuracy* button), and every row records the capture method in a new second
+column, `method` (`pen_tip`, `controller_tip` or `controller_ray`). A
+`registration.csv` written by 0.10.x is renamed to `registration-<date>-old.csv`
+instead of being mixed with the new layout.
+
 | Column | Meaning |
 | --- | --- |
+| `method` | How the touches were captured (0.11.0+) |
 | `right_mm`, `up_mm` | Signed offset from the touched corner to the fitted corner in the paper's right and top directions |
 | `height_mm` | Signed distance toward the readable face. Positive means the fit sits above the touched point |
 | `planar_mm` | Magnitude of the two in-plane offsets |

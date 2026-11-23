@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ARCWT.App;
 using ARCWT.Teaching;
 using UnityEngine;
@@ -67,6 +68,21 @@ namespace ARCWT.XR
         Vector3 penSampleStart;
         Vector3 penSampleSum;
 
+        // Controller capture: ray (original) or the physical tip measured by pivot calibration.
+        CaptureMethod controllerMethod = CaptureMethod.ControllerRay;
+        bool controllerMethodChosen;
+        bool hasCalibration;
+
+        // Pivot calibration of the controller tip.
+        const int MaxPivotSamples = 400;
+        const float PivotSampleDegrees = 0.75f;
+        readonly List<Vector3> pivotPositions = new List<Vector3>();
+        readonly List<Quaternion> pivotRotations = new List<Quaternion>();
+        bool pivotActive, pivotRecording, pivotNeedsRelease;
+        // A press that began while the ray was on a guide button belongs to the UI, never to capture.
+        bool uiPressHeld;
+        PivotStatus pivotStatus;
+
         readonly Vector3[] captured = new Vector3[3];
         int capturedCount;
         bool wasPressed;
@@ -91,7 +107,22 @@ namespace ARCWT.XR
             Step == CalibrationStep.CaptureTopRight ||
             Step == CalibrationStep.CaptureBottomLeft;
 
-        public bool IsCapturing => IsCalibrating || registration.Sampling;
+        public bool IsCapturing => IsCalibrating || registration.Sampling || pivotActive;
+
+        /// <summary>How a controller press becomes a corner. The pen always uses its tracked tip.</summary>
+        public CaptureMethod ControllerMethod
+        {
+            get
+            {
+                // Ray until the learner explicitly picks tip capture (a saved tip alone does not switch).
+                return controllerMethod == CaptureMethod.ControllerTip && !ControllerTip.Known
+                    ? CaptureMethod.ControllerRay : controllerMethod;
+            }
+        }
+
+        public CaptureMethod ActiveMethod => PenMode ? CaptureMethod.PenTip : ControllerMethod;
+        public bool PivotActive => pivotActive;
+        public PaperRegistrationCheck Registration => registration;
 
         public int CapturedCount => capturedCount;
         public event System.Action CornerCaptured;
@@ -106,10 +137,30 @@ namespace ARCWT.XR
             }
         }
 
-        void OnEnable() => PublishStatus();
+        void OnEnable()
+        {
+            PaperCalibrationStatus.CalibrationRequested += StartCalibration;
+            PaperCalibrationStatus.RegistrationCheckRequested += ToggleRegistrationCheck;
+            PaperCalibrationStatus.CaptureMethodRequested += SetControllerMethod;
+            PaperCalibrationStatus.PivotCalibrationRequested += StartPivotCalibration;
+            PaperCalibrationStatus.CancelCaptureRequested += AbortCapture;
+            PublishStatus();
+        }
 
         void OnDisable()
         {
+            PaperCalibrationStatus.CalibrationRequested -= StartCalibration;
+            PaperCalibrationStatus.RegistrationCheckRequested -= ToggleRegistrationCheck;
+            PaperCalibrationStatus.CaptureMethodRequested -= SetControllerMethod;
+            PaperCalibrationStatus.PivotCalibrationRequested -= StartPivotCalibration;
+            PaperCalibrationStatus.CancelCaptureRequested -= AbortCapture;
+            pivotActive = pivotRecording = false;
+            pivotStatus = default;
+            // Static status outlives this component (domain reload is disabled in this project).
+            PaperCalibrationStatus.State = hasCalibration ? CalibrationStep.Calibrated.ToString() : CalibrationStep.Idle.ToString();
+            PaperCalibrationStatus.Pivot = default;
+            PaperCalibrationStatus.Registration = default;
+            PaperCalibrationStatus.CapturedCount = 0;
             registration.Reset();
             PaperCalibrationStatus.RegistrationDetail = null;
             if (writingSource != null) writingSource.SuppressWriting = false;
@@ -139,6 +190,22 @@ namespace ARCWT.XR
             if (suppressUntilRelease && (p == null || !p.IsPressed)) suppressUntilRelease = false;
             PaperCalibrationStatus.RegistrationDetail = registration.Instruction(Time.realtimeSinceStartup);
             if (writingSource != null) writingSource.SuppressWriting = IsCapturing || suppressUntilRelease;
+            PublishLive();
+
+            if (freshPress && !penMode && UiPointer.HasRayHover) uiPressHeld = true;
+            if (!pressed) uiPressHeld = false;
+            if (uiPressHeld)
+            {
+                penSampleCount = 0;
+                return;
+            }
+
+            if (pivotActive)
+            {
+                UpdatePivot(tracked && !waitForTrackedRelease, pressed, position, rotation);
+                penSampleCount = 0;
+                return;
+            }
 
             if (!IsCapturing || !tracked || waitForTrackedRelease || !pressed)
             {
@@ -171,9 +238,11 @@ namespace ARCWT.XR
             cooldownUntil = Time.unscaledTime + captureCooldownSeconds;
             if (registration.Sampling)
             {
+                registration.Method = MethodLabel(ActiveMethod);
                 registration.Capture(paper, position, Time.realtimeSinceStartup);
                 suppressUntilRelease = true;
                 CornerCaptured?.Invoke();
+                PaperCalibrationStatus.RaiseCornerCaptured();
             }
             else Capture(position);
         }
@@ -204,7 +273,31 @@ namespace ARCWT.XR
         };
 
         Vector3 ResolveCapturePoint(Vector3 position, Quaternion rotation)
-            => GetCapturePreview(new Ray(position, rotation * Vector3.forward), out _);
+            => GetCapturePreview(position, rotation, out _);
+
+        /// <summary>
+        /// Capture preview from a full pose: the measured controller tip in tip mode, otherwise
+        /// the ray behaviour below. The visible target and the captured point use this one path.
+        /// </summary>
+        public Vector3 GetCapturePreview(Vector3 position, Quaternion rotation, out bool surfaceHit)
+        {
+            if (!PenMode && ControllerMethod == CaptureMethod.ControllerTip)
+            {
+                surfaceHit = true;
+                return ControllerTip.TipWorld(position, rotation);
+            }
+            return GetCapturePreview(new Ray(position, rotation * Vector3.forward), out surfaceHit);
+        }
+
+        /// <summary>True when the controller tip, not a ray, is what captures corners.</summary>
+        public bool UsesControllerTip => !PenMode && ControllerMethod == CaptureMethod.ControllerTip;
+
+        static string MethodLabel(CaptureMethod method) => method switch
+        {
+            CaptureMethod.PenTip => "pen_tip",
+            CaptureMethod.ControllerTip => "controller_tip",
+            _ => "controller_ray"
+        };
 
         // The visible target and captured point must use exactly the same calculation.
         public Vector3 GetCapturePreview(Ray ray, out bool surfaceHit)
@@ -226,7 +319,10 @@ namespace ARCWT.XR
 
         public void ToggleRegistrationCheck()
         {
-            if (!PenMode || Step != CalibrationStep.Calibrated || paper == null) return;
+            // Pen tip and controller (tip or ray) all produce independent touches; the CSV
+            // records which method produced each row.
+            if (Step != CalibrationStep.Calibrated || paper == null || pivotActive) return;
+            registration.Method = MethodLabel(ActiveMethod);
             if (registration.Begin(Time.realtimeSinceStartup, calibratedAt))
             {
                 writingSource?.CancelStroke();
@@ -240,6 +336,8 @@ namespace ARCWT.XR
         /// <summary>Begin (or restart) calibration. Previous calibration stays applied until a new solve succeeds.</summary>
         public void StartCalibration()
         {
+            pivotActive = pivotRecording = false;
+            pivotStatus = default;
             registration.Reset();
             PaperCalibrationStatus.RegistrationDetail = null;
             writingSource?.CancelStroke();
@@ -261,6 +359,9 @@ namespace ARCWT.XR
 
         public void CancelCalibration()
         {
+            pivotActive = pivotRecording = false;
+            pivotStatus = default;
+            hasCalibration = false;
             registration.Reset();
             PaperCalibrationStatus.RegistrationDetail = null;
             penSampleCount = 0;
@@ -284,6 +385,7 @@ namespace ARCWT.XR
                       $"({worldPoint.x:F3}, {worldPoint.y:F3}, {worldPoint.z:F3})");
             capturedCount++;
             CornerCaptured?.Invoke();
+            PaperCalibrationStatus.RaiseCornerCaptured();
 
             Step = capturedCount switch
             {
@@ -324,10 +426,11 @@ namespace ARCWT.XR
 
             LastError = CalibrationError.None;
             Step = CalibrationStep.Calibrated;
+            hasCalibration = true;
             calibratedAt = Time.realtimeSinceStartup;
             suppressUntilRelease = true;
             Debug.Log($"[ARCWT-LAB] calibration succeeded: width {result.WidthMeters:F3} m, " +
-                      $"height {result.HeightMeters:F3} m");
+                      $"height {result.HeightMeters:F3} m, method {MethodLabel(ActiveMethod)}");
             PublishStatus();
 
             // After PublishStatus, so any listener that reads the published size sees the new one.
@@ -369,9 +472,159 @@ namespace ARCWT.XR
                 PaperCalibrationStatus.Detail = PaperCalibrationStatus.Detail
                     .Replace("aim, press trigger", "hold pen tip on corner until captured")
                     .Replace("press A", "hold pen rear 1s");
+            else if (UsesControllerTip)
+                PaperCalibrationStatus.Detail = PaperCalibrationStatus.Detail
+                    .Replace("aim, press trigger", "rest controller tip on corner, press trigger");
             PaperCalibrationStatus.SizeMeters = paper != null
                 ? new Vector2(paper.WidthMeters, paper.HeightMeters)
                 : Vector2.zero;
+        }
+
+        /// <summary>Per-frame values the guided flow reads (cheap struct copies).</summary>
+        void PublishLive()
+        {
+            PaperCalibrationStatus.CapturedCount = IsCalibrating ? capturedCount : 0;
+            PaperCalibrationStatus.Method = ActiveMethod;
+            PaperCalibrationStatus.ControllerTipKnown = ControllerTip.Known;
+            pivotStatus.Active = pivotActive;
+            pivotStatus.Recording = pivotRecording;
+            PaperCalibrationStatus.Pivot = pivotStatus;
+            float now = Time.realtimeSinceStartup;
+            PaperCalibrationStatus.Registration = new RegistrationStatus
+            {
+                Sampling = registration.Sampling,
+                FollowUp = registration.FollowUp,
+                Corner = registration.Corner,
+                CornerName = registration.CornerName,
+                BaselineDone = registration.BaselineDone,
+                BaselineMaxMm = registration.BaselineMaxMm,
+                FollowUpReady = registration.FollowUpReady(now),
+                SecondsUntilFollowUp = registration.SecondsUntilFollowUp(now),
+                FollowUpDone = registration.FollowUpDone,
+                FollowUpMaxMm = registration.FollowUpMaxMm,
+                MaxDriftMm = registration.MaxDriftMm,
+                LastPlanarMm = registration.LastPlanarMm
+            };
+        }
+
+        // ---- capture method and controller tip ----------------------------------------------
+
+        public void SetControllerMethod(CaptureMethod method)
+        {
+            if (method == CaptureMethod.PenTip) return;
+            controllerMethod = method;
+            controllerMethodChosen = true;
+            Debug.Log($"[ARCWT-LAB] controller capture method: {MethodLabel(ControllerMethod)}" +
+                      (method == CaptureMethod.ControllerTip && !ControllerTip.Known ? " (tip not measured yet)" : ""));
+            if (IsCalibrating) RefreshVisuals();
+            PublishLive();
+        }
+
+        /// <summary>
+        /// Begin measuring the controller tip: rest one physical point of the controller on a
+        /// fixed spot, hold the trigger and tilt. Writing and corner capture pause meanwhile.
+        /// </summary>
+        public void StartPivotCalibration()
+        {
+            if (PenMode) return;
+            registration.Reset();
+            PaperCalibrationStatus.RegistrationDetail = null;
+            writingSource?.CancelStroke();
+            if (IsCalibrating)
+            {
+                Step = hasCalibration ? CalibrationStep.Calibrated : CalibrationStep.Idle;
+                capturedCount = 0;
+            }
+            pivotActive = true;
+            pivotRecording = false;
+            RefreshVisuals();
+            pivotPositions.Clear();
+            pivotRotations.Clear();
+            pivotStatus = new PivotStatus { Active = true, Message = "Hold the trigger with the tip on one spot, then tilt." };
+            wasPressed = ReadCapturePress(Pointer, false);
+            // The press that chose this step (a UI click) must not start recording.
+            pivotNeedsRelease = wasPressed;
+            if (writingSource != null) writingSource.SuppressWriting = true;
+            Debug.Log("[ARCWT-LAB] pivot calibration started");
+            PublishStatus();
+            PublishLive();
+        }
+
+        void UpdatePivot(bool tracked, bool pressed, Vector3 position, Quaternion rotation)
+        {
+            if (pivotNeedsRelease)
+            {
+                if (!pressed) pivotNeedsRelease = false;
+                return;
+            }
+            if (pressed && tracked)
+            {
+                pivotRecording = true;
+                if (pivotPositions.Count < MaxPivotSamples &&
+                    (pivotRotations.Count == 0 ||
+                     Quaternion.Angle(pivotRotations[pivotRotations.Count - 1], rotation) >= PivotSampleDegrees))
+                {
+                    pivotPositions.Add(position);
+                    pivotRotations.Add(rotation);
+                }
+                float spread = PivotCalibration.Spread(pivotRotations, pivotRotations.Count);
+                pivotStatus.Samples = pivotPositions.Count;
+                pivotStatus.Progress = Mathf.Clamp01(Mathf.Min(
+                    pivotPositions.Count / (float)PivotCalibration.MinSamples,
+                    spread / (PivotCalibration.MinSpreadDegrees * 1.5f)));
+                return;
+            }
+
+            if (!pivotRecording) return;
+            pivotRecording = false;
+            var result = PivotCalibration.Solve(pivotPositions, pivotRotations);
+            float rmsMm = result.RmsMeters * 1000f;
+            bool accepted = result.Success && rmsMm <= 4f;
+            pivotStatus.HasResult = true;
+            pivotStatus.Accepted = accepted;
+            pivotStatus.RmsMillimetres = rmsMm;
+            pivotStatus.Samples = result.Samples;
+            if (accepted)
+            {
+                ControllerTip.Save(result.TipLocal);
+                controllerMethod = CaptureMethod.ControllerTip;
+                controllerMethodChosen = true;
+                pivotStatus.Message = $"Tip found! Consistency {rmsMm:F1} mm.";
+                pivotActive = false;
+            }
+            else
+            {
+                pivotStatus.Message = result.Success
+                    ? $"The tip moved too much ({rmsMm:F1} mm). Keep it on one spot and try again."
+                    : $"Not yet: {result.Error}. Try again.";
+                pivotPositions.Clear();
+                pivotRotations.Clear();
+            }
+            Debug.Log($"[ARCWT-LAB] pivot calibration {(accepted ? "accepted" : "rejected")}: samples={result.Samples} " +
+                      $"spread={result.SpreadDegrees:F1}deg rms={rmsMm:F2}mm tip=({result.TipLocal.x:F4}, {result.TipLocal.y:F4}, {result.TipLocal.z:F4}) " +
+                      (result.Error ?? ""));
+            suppressUntilRelease = true;
+            PublishStatus();
+            PublishLive();
+        }
+
+        /// <summary>Stop corner, registration or pivot capture, keeping the last good calibration.</summary>
+        public void AbortCapture()
+        {
+            if (registration.Sampling) registration.Begin(Time.realtimeSinceStartup, calibratedAt);
+            pivotActive = pivotRecording = false;
+            pivotStatus = default;
+            if (IsCalibrating)
+            {
+                Step = hasCalibration ? CalibrationStep.Calibrated : CalibrationStep.Idle;
+                capturedCount = 0;
+            }
+            writingSource?.CancelStroke();
+            suppressUntilRelease = true;
+            Debug.Log("[ARCWT-LAB] capture cancelled by the guide");
+            RefreshVisuals();
+            PublishStatus();
+            PublishLive();
         }
 
         // ---- visuals ------------------------------------------------------------------------
@@ -382,7 +635,8 @@ namespace ARCWT.XR
             EnsureVisuals();
             if (visualRoot == null) return;
 
-            float markerSize = PenMode ? PenMarkerSizeMeters : markerSizeMeters;
+            float markerSize = PenMode || UsesControllerTip ? PenMarkerSizeMeters * 1.5f : markerSizeMeters;
+            if (PenMode) markerSize = PenMarkerSizeMeters;
             for (int i = 0; i < markers.Length; i++)
             {
                 bool show = i < capturedCount;

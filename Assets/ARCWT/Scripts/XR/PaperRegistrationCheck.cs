@@ -30,8 +30,25 @@ namespace ARCWT.XR
         }
 
         public bool Sampling { get; private set; }
-        bool Waiting { get; set; }
-        bool FollowUp { get; set; }
+        public bool Waiting { get; private set; }
+        public bool FollowUp { get; private set; }
+
+        /// <summary>How touches are captured, written to every CSV row: pen_tip, controller_tip or controller_ray.</summary>
+        public string Method { get; set; } = "pen_tip";
+
+        public int Corner => corner;
+        public string CornerName => CornerNames[Mathf.Clamp(corner, 0, CornerNames.Length - 1)];
+        public bool BaselineDone { get; private set; }
+        public float BaselineMaxMm { get; private set; }
+        public bool FollowUpDone { get; private set; }
+        public float FollowUpMaxMm { get; private set; }
+        public float MaxDriftMm { get; private set; }
+
+        /// <summary>Planar offsets of the current/most recent set (TL, TR, BL, BR); -1 = not sampled.</summary>
+        public float[] LastPlanarMm { get; } = { -1f, -1f, -1f, -1f };
+
+        public bool FollowUpReady(float now) => Waiting && now >= repeatAt;
+        public float SecondsUntilFollowUp(float now) => Waiting ? Mathf.Max(0f, repeatAt - now) : 0f;
 
         public string Instruction(float now)
         {
@@ -59,6 +76,10 @@ namespace ARCWT.XR
             }
             corner = 0;
             maxOffset = 0;
+            MaxDriftMm = 0f;
+            for (int i = 0; i < LastPlanarMm.Length; i++) LastPlanarMm[i] = -1f;
+            if (FollowUp) FollowUpDone = false;
+            else BaselineDone = FollowUpDone = false;
             Sampling = true;
             return true;
         }
@@ -66,6 +87,7 @@ namespace ARCWT.XR
         public void Reset()
         {
             Sampling = Waiting = FollowUp = false;
+            BaselineDone = FollowUpDone = false;
             summaryUntil = 0;
         }
 
@@ -80,8 +102,10 @@ namespace ARCWT.XR
             maxOffset = Mathf.Max(maxOffset, planar);
             float drift = FollowUp ? (mm - baseline[corner]).magnitude : 0f;
             if (!FollowUp) baseline[corner] = mm;
+            LastPlanarMm[corner] = planar;
+            MaxDriftMm = Mathf.Max(MaxDriftMm, drift);
             string row = FormattableString.Invariant(
-                $"{trial},{(FollowUp ? "T5" : "T0")},{now - calibrationTime:F2},{CornerNames[corner]},{mm.x:F2},{mm.y:F2},{mm.z:F2},{planar:F2},{drift:F2}");
+                $"{trial},{Method},{(FollowUp ? "T5" : "T0")},{now - calibrationTime:F2},{CornerNames[corner]},{mm.x:F2},{mm.y:F2},{mm.z:F2},{planar:F2},{drift:F2}");
             record(row);
 
             if (++corner < Corners.Length) return;
@@ -91,6 +115,13 @@ namespace ARCWT.XR
             {
                 Waiting = true;
                 repeatAt = now + RepeatAfterSeconds;
+                BaselineDone = true;
+                BaselineMaxMm = maxOffset;
+            }
+            else
+            {
+                FollowUpDone = true;
+                FollowUpMaxMm = maxOffset;
             }
         }
 
@@ -100,9 +131,17 @@ namespace ARCWT.XR
             try
             {
                 string path = Path.Combine(Application.persistentDataPath, "registration.csv");
+                const string header = "trial,method,stage,since_calibration_s,corner,right_mm,up_mm,height_mm,planar_mm,change_3d_mm";
+                // Files written by 0.10.x have no method column: keep them apart rather than mix layouts.
+                if (File.Exists(path) && new FileInfo(path).Length > 0)
+                {
+                    using (var reader = new StreamReader(path))
+                    {
+                        if (reader.ReadLine() != header) { reader.Close(); File.Move(path, Path.Combine(Application.persistentDataPath, $"registration-{DateTime.Now:yyyyMMdd-HHmmss}-old.csv")); }
+                    }
+                }
                 bool hasHeader = File.Exists(path) && new FileInfo(path).Length > 0;
-                string header = "trial,stage,since_calibration_s,corner,right_mm,up_mm,height_mm,planar_mm,change_3d_mm\n";
-                File.AppendAllText(path, (hasHeader ? "" : header) + row + "\n");
+                File.AppendAllText(path, (hasHeader ? "" : header + "\n") + row + "\n");
             }
             catch (IOException error) { Debug.LogWarning($"[ARCWT-REGISTRATION] CSV write failed: {error.Message}"); }
             catch (UnauthorizedAccessException error) { Debug.LogWarning($"[ARCWT-REGISTRATION] CSV write failed: {error.Message}"); }

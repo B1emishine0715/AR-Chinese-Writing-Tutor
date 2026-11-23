@@ -1,3 +1,4 @@
+using ARCWT.App;
 using ARCWT.Teaching;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,7 +33,7 @@ namespace ARCWT.XR
         [SerializeField] PaperDepthOcclusion depth;
         bool depthHeld;
 
-        bool calibrateHeld, retryHeld, previousHeld, nextHeld, replayHeld;
+        bool calibrateHeld, retryHeld, previousHeld, nextHeld, replayHeld, menuHeld;
 
         public void Configure(PaperCalibrator paperCalibrator, TeachingController teachingController)
         {
@@ -49,6 +50,17 @@ namespace ARCWT.XR
             bool x = XrControllerPointer.IsButtonPressed(left, "primaryButton");
             bool y = XrControllerPointer.IsButtonPressed(left, "secondaryButton");
             if (Keyboard.current?.f1Key.wasPressedThisFrame == true) depth?.ToggleDiagnostics();
+
+            // Left menu button: back to the picture gallery (guided flow).
+            bool menu = XrControllerPointer.IsButtonPressed(left, "menuButton") ||
+                        XrControllerPointer.IsButtonPressed(left, "menu") ||
+                        XrControllerPointer.IsButtonPressed(left, "start");
+            if (menu && !menuHeld)
+            {
+                Debug.Log("[ARCWT-LAB] left menu: open picture gallery");
+                LessonNavigation.RequestHome();
+            }
+            menuHeld = menu;
 
             bool leftStick = XrControllerPointer.IsButtonPressed(left, "thumbstickClicked");
             if (leftStick && !depthHeld)
@@ -110,16 +122,8 @@ namespace ARCWT.XR
         void StepCharacter(int direction)
         {
             if (controller == null) return;
-            var library = controller.Library;
-            int count = library?.Count ?? 0;
-            if (count == 0) return;
-
-            int current = 0;
-            for (int i = 0; i < count; i++)
-                if (library.Glyphs[i] == controller.Glyph) { current = i; break; }
-
-            int next = ((current + direction) % count + count) % count;
-            if (controller.SelectCharacterAt(next))
+            // Steps through the current lesson when the guided flow set one, else the library.
+            if (controller.StepCharacter(direction))
                 Debug.Log($"[ARCWT-LAB] button {(direction < 0 ? PreviousCharacterLabel : NextCharacterLabel)}: " +
                           $"character {controller.Glyph} ({controller.Character?.Pinyin})");
         }
