@@ -29,6 +29,9 @@ namespace ARCWT.App
         public static string RegistrationDetail;
         public static string DepthDetail;
 
+        /// <summary>Set once the plane has been shifted onto the surface the pen rests on.</summary>
+        public static string HeightDetail;
+
         /// <summary>
         /// Raised when a calibration solve succeeds and has been applied to the paper.
         ///
@@ -60,6 +63,7 @@ namespace ARCWT.App
             SizeMeters = Vector2.zero;
             Error = null;
             RegistrationDetail = null;
+            HeightDetail = null;
             CapturedCount = 0;
             Method = CaptureMethod.ControllerRay;
             Pivot = default;

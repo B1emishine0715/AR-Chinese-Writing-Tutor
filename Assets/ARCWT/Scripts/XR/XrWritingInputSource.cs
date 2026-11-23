@@ -44,8 +44,20 @@ namespace ARCWT.XR
         public string SourceName => UsingPen ? "MX Ink tracked tip" : "XR Controller (proxy)";
         public WritingInputFidelity Fidelity => UsingPen
             ? WritingInputFidelity.PhysicalPenTracking : WritingInputFidelity.ProxyPointer;
-        [SerializeField] float maxPenDistanceMeters = 0.012f;
+        [Tooltip("How far the tip may sit from the calibrated plane and still count as on the paper.")]
+        [SerializeField] float maxPenDistanceMeters = 0.025f;
+
+        [Tooltip("How long a press keeps looking for the paper before it is given up on.")]
+        [SerializeField] float strokeStartGraceSeconds = 0.3f;
+
         bool waitForRelease;
+
+        // A press that lands while the tip is not yet resolved on the sheet. Holding it lets the
+        // stroke start the moment the point resolves, instead of throwing the press away.
+        float pressLatchedUntil = -1f;
+
+        readonly PaperHeightCorrection heightCorrection = new PaperHeightCorrection();
+
         public event Action PointerCancelled;
 
         // Cancelling never grades the partial stroke. A held input must be released before reuse.
@@ -76,6 +88,14 @@ namespace ARCWT.XR
         {
             uiPointer ??= new XrUiPointer(this);
             ARCWT.App.UiPointer.Register(uiPointer);
+            // A fresh calibration is a different plane, so its height error must be re-measured.
+            ARCWT.App.PaperCalibrationStatus.CalibrationSucceeded += OnCalibrated;
+        }
+
+        void OnCalibrated(Vector2 _)
+        {
+            heightCorrection.Reset();
+            ARCWT.App.PaperCalibrationStatus.HeightDetail = null;
         }
 
         public bool HasPose { get; private set; }
@@ -109,6 +129,7 @@ namespace ARCWT.XR
 
         void OnDisable()
         {
+            ARCWT.App.PaperCalibrationStatus.CalibrationSucceeded -= OnCalibrated;
             if (uiPointer != null) ARCWT.App.UiPointer.Unregister(uiPointer);
             // Never leave a stroke dangling when the source is switched away from.
             CancelStroke();
@@ -151,6 +172,12 @@ namespace ARCWT.XR
             {
                 CurrentRay = new Ray(position, rotation * Vector3.forward);
                 CurrentRotation = rotation;
+
+                // Tip force is independent physical evidence that the pen is on the real sheet,
+                // so the plane's own height error is measurable before anything is resolved
+                // against that plane.
+                if (UsingPen && rawPressed && !SuppressWriting) SamplePenHeight(position);
+
                 Vector2 normalized;
                 Vector3 worldPoint;
                 bool hit = UsingPen
@@ -176,10 +203,19 @@ namespace ARCWT.XR
         {
             if (!IsWriting)
             {
-                // A stroke may only begin on a fresh press that is already on the paper.
+                // A stroke still may only begin from a fresh press - a held input never starts
+                // one - but requiring the point to already be resolved ON that frame threw the
+                // press away whenever it was not. With a tracked pen the tip reaches the real
+                // sheet a few frames after the force sensor reports contact, so the learner
+                // pressed, nothing happened, and they had to lift and press again. Latch the
+                // press for a moment instead and start as soon as the point resolves.
                 bool freshPress = pressed && !wasPressed;
-                if (freshPress && hasPoint)
+                if (freshPress) pressLatchedUntil = Time.unscaledTime + Mathf.Max(0f, strokeStartGraceSeconds);
+                if (!pressed) pressLatchedUntil = -1f;
+
+                if (pressed && hasPoint && Time.unscaledTime <= pressLatchedUntil)
                 {
+                    pressLatchedUntil = -1f;
                     IsWriting = true;
                     Debug.Log($"[ARCWT-LAB] stroke begin at ({normalized.x:F3}, {normalized.y:F3})");
                     PointerDown?.Invoke(normalized);
@@ -230,6 +266,40 @@ namespace ARCWT.XR
             IsWriting = false;
             Debug.Log($"[ARCWT-LAB] stroke end ({reason})");
             PointerUp?.Invoke();
+        }
+
+        /// <summary>
+        /// Shift the calibrated plane onto the surface the pen actually rests on.
+        ///
+        /// The three-corner solve passes exactly through its captured points, so any bias in the
+        /// reported tip pose survives as a height error and the sheet ends up floating above the
+        /// real paper. Only samples taken inside the sheet count: a tip resting on the desk beside
+        /// the paper says nothing about where the paper is.
+        /// </summary>
+        void SamplePenHeight(Vector3 tip)
+        {
+            if (paper == null || heightCorrection.Resolved) return;
+            if (!ARCWT.App.PaperCalibrationStatus.Calibrated) return;
+            if (!float.IsFinite(tip.x) || !float.IsFinite(tip.y) || !float.IsFinite(tip.z)) return;
+
+            var normal = paper.transform.forward;
+            float distance = Vector3.Dot(tip - paper.transform.position, normal);
+            if (!float.IsFinite(distance) ||
+                Mathf.Abs(distance) > PaperHeightCorrection.MaxCorrectionMeters) return;
+            if (!paper.TryWorldToNormalized(tip - normal * distance, out _)) return;
+
+            heightCorrection.Add(distance);
+            if (!heightCorrection.TryResolve(out float correction, out string reason))
+            {
+                if (reason != null) Debug.Log($"[ARCWT-LAB] paper height: {reason}");
+                return;
+            }
+
+            paper.transform.position += normal * correction;
+            ARCWT.App.PaperCalibrationStatus.HeightDetail =
+                $"Paper height corrected {correction * 1000f:F1} mm";
+            Debug.Log($"[ARCWT-LAB] paper height corrected by {correction * 1000f:F1} mm " +
+                      $"from {PaperHeightCorrection.RequiredSamples} tip-contact samples");
         }
 
         /// <summary>Project a measured tip onto a nearby calibrated paper plane, never along its aim ray.</summary>

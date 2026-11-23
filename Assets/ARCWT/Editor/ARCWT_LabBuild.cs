@@ -81,6 +81,13 @@ namespace ARCWT.EditorTools
                 // Plain APK for adb install; development build keeps logcat stack traces usable.
                 EditorUserBuildSettings.buildAppBundle = false;
 
+                // ARCWT_RELEASE=1 drops BuildOptions.Development. A development build is marked
+                // debuggable, which stops Android AOT-compiling it (ART stays at status=verify)
+                // and makes IL2CPP emit a far larger libil2cpp.so, so every launch pays to map
+                // and relocate it. The trade is that logcat loses managed stack traces.
+                var release = Environment.GetEnvironmentVariable("ARCWT_RELEASE") == "1";
+                L("buildType           : " + (release ? "release" : "development"));
+
                 Directory.CreateDirectory(Path.GetDirectoryName(Output));
                 var options = new BuildPlayerOptions
                 {
@@ -88,7 +95,7 @@ namespace ARCWT.EditorTools
                     locationPathName = Output,
                     target = BuildTarget.Android,
                     targetGroup = BuildTargetGroup.Android,
-                    options = BuildOptions.Development
+                    options = release ? BuildOptions.None : BuildOptions.Development
                 };
                 // Incremental Gradle packaging can leave large unreferenced regions inside the
                 // APK when entries are rewritten in place; a clean cache avoids that.

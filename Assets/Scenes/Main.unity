@@ -162,7 +162,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   maxRayDistance: 10
   endStrokeWhenHitLost: 1
-  maxPenDistanceMeters: 0.012
+  maxPenDistanceMeters: 0.025
 --- !u!114 &116104620
 MonoBehaviour:
   m_ObjectHideFlags: 0

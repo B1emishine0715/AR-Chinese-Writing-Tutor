@@ -16,5 +16,11 @@
   </application>
   <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true" />
   <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="true" />
+  <!-- Without this HorizonOS gates the launch behind woken Touch controllers and shows
+       "controllers required" instead of starting the app. An MX Ink is not a controller
+       for that check, so a pen-only session could not open the app at all. Declaring hand
+       tracking as supported-but-not-required states the true position: the app runs
+       without controllers. Hand input itself is not implemented. -->
+  <uses-feature android:name="oculus.software.handtracking" android:required="false" />
   <horizonos:uses-horizonos-sdk horizonos:minSdkVersion="60" horizonos:targetSdkVersion="205" />
 </manifest>

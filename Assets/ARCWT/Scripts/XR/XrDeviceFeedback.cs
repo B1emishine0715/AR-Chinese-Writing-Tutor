@@ -122,12 +122,47 @@ namespace ARCWT.XR
             var ray = source.CurrentRay;
             if (source.UsingPen)
             {
-                beam.enabled = false;
+                // The tip marker is where writing happens, so it is always drawn.
                 dot.widthMultiplier = 0.002f;
                 dot.enabled = true;
                 dot.startColor = dot.endColor = pressed ? Color.white : Color.cyan;
                 dot.SetPosition(0, ray.origin);
                 dot.SetPosition(1, ray.origin + Vector3.up * 0.0002f);
+
+                // The pen aims at cards through exactly the same ray the controller uses, so
+                // selection always worked - it was simply invisible, which is not something a
+                // learner can aim. The beam is strictly an aiming aid for choosing, though:
+                // while writing it would hang out of the pen across the learner's own strokes,
+                // so it is limited to the steps where there is something to aim at. During
+                // practice the cards still answer the ray and still light up on hover.
+                bool capturing = calibrator != null &&
+                    (calibrator.IsCalibrating || calibrator.Registration.Sampling || calibrator.PivotActive);
+                bool selecting = LessonFlow.Active == null
+                    ? SpatialButton.Active.Count > 0 && !pressed
+                    : LessonFlow.Selecting;
+                if (capturing || !selecting)
+                {
+                    beam.enabled = false;
+                    return;
+                }
+                bool hovering = UiPointer.HasRayHover;
+
+                var penColor = hovering
+                    ? (pressed ? Color.white : new Color(0.95f, 0.45f, 0.75f))
+                    : new Color(0.45f, 0.85f, 1f);
+                var penEnd = hovering ? UiPointer.RayHoverPoint : ray.GetPoint(0.45f);
+                beam.enabled = true;
+                beam.startColor = beam.endColor = penColor;
+                beam.SetPosition(0, ray.origin);
+                beam.SetPosition(1, penEnd);
+                if (hovering)
+                {
+                    var penMarker = penEnd - ray.direction * 0.003f;
+                    dot.widthMultiplier = 0.007f;
+                    dot.startColor = dot.endColor = penColor;
+                    dot.SetPosition(0, penMarker);
+                    dot.SetPosition(1, penMarker + Vector3.up * 0.0002f);
+                }
                 return;
             }
             bool calibrating = calibrator != null && (calibrator.IsCalibrating || calibrator.Registration.Sampling ||

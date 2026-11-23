@@ -28,6 +28,13 @@ namespace ARCWT.App
         /// <summary>The flow currently driving a lesson, if any.</summary>
         public static LessonFlow Active { get; private set; }
 
+        /// <summary>
+        /// True while the learner is choosing a picture or anchoring the sheet - the steps where
+        /// something is there to be aimed at. False while writing, so an aiming beam is never
+        /// drawn out of the pen over the learner's own strokes.
+        /// </summary>
+        public static bool Selecting { get; private set; }
+
         [Header("Wiring (found automatically when empty)")]
         [SerializeField] TeachingController controller;
         [SerializeField] AudioFeedback audioFeedback;
@@ -40,6 +47,7 @@ namespace ARCWT.App
         [SerializeField] float boardDropMeters = 0.18f;
         [SerializeField] float pictureCardWidthMeters = 0.15f;
         [SerializeField] float coachCardWidthMeters = 0.14f;
+        [SerializeField] float controlsCardWidthMeters = 0.13f;
         [SerializeField] float paperGapMeters = 0.02f;
         [Range(0f, 89f)] [SerializeField] float pictureCardTiltDegrees = 68f;
         [Range(0f, 89f)] [SerializeField] float coachCardTiltDegrees = 42f;
@@ -54,6 +62,7 @@ namespace ARCWT.App
         readonly LessonBoard board = new LessonBoard();
         readonly PictureCard picture = new PictureCard();
         readonly CoachCard coach = new CoachCard();
+        readonly ControlsCard controls = new ControlsCard();
 
         StrokeRecorder recorder;
         PaperSurface paper;
@@ -64,7 +73,7 @@ namespace ARCWT.App
 
         bool firstVisit = true;
         bool boardPlaced;
-        float boardAppear, pictureAppear, coachAppear;
+        float boardAppear, pictureAppear, coachAppear, controlsAppear;
         float boardAwaySince = -1f;
         bool showCheckResult;
         bool wasRegistrationSampling;
@@ -147,7 +156,7 @@ namespace ARCWT.App
 
         void OnDisable()
         {
-            if (Active == this) Active = null;
+            if (Active == this) { Active = null; Selecting = false; }
             if (controller != null)
             {
                 controller.AttemptEvaluated -= OnAttempt;
@@ -169,6 +178,7 @@ namespace ARCWT.App
             board.Destroy();
             picture.Destroy();
             coach.Destroy();
+            controls.Destroy();
             if (confetti != null) Ui.Destroy(confetti.gameObject);
             if (confettiMaterial != null) Ui.Destroy(confettiMaterial);
             confetti = null;
@@ -230,8 +240,16 @@ namespace ARCWT.App
             pictureAppear = Animate(picture.Root, pictureAppear, cardsShown, dt, pictureCardWidthMeters / PictureCard.WidthUnits);
             coachAppear = Animate(coach.Root, coachAppear, cardsShown, dt, coachCardWidthMeters / CoachCard.WidthUnits);
 
+            Selecting = boardShown;
             if (boardShown) FollowBoard();
             if (cardsShown) PlaceCards();
+
+            // The button legend is only useful while it is in front of the learner, so it is
+            // never hidden - it moves between the board and the sheet with the rest of the flow.
+            controls.Show(ControllerStatus.PenActive);
+            controlsAppear = Animate(controls.Root, controlsAppear, true, dt,
+                controlsCardWidthMeters / ControlsCard.WidthUnits);
+            PlaceControls(boardShown);
         }
 
         static float Animate(RectTransform root, float amount, bool shown, float dt, float metersPerUnit)
@@ -625,6 +643,36 @@ namespace ARCWT.App
                 var bottom = c + r * side * (w * 0.5f + paperGapMeters + width * 0.5f) - u * (h * 0.2f) + n * 0.002f;
                 coach.Root.SetPositionAndRotation(bottom + cardUp * (height * 0.5f), rot);
             }
+        }
+
+        /// <summary>Beside the board while choosing or anchoring, beside the sheet while writing.</summary>
+        void PlaceControls(bool besideBoard)
+        {
+            if (controls.Root == null) return;
+            float width = controlsCardWidthMeters;
+            float height = ControlsCard.HeightUnits * width / ControlsCard.WidthUnits;
+
+            if (besideBoard)
+            {
+                if (!boardPlaced || board.Root == null) return;
+                float half = boardWidthMeters * 0.5f + width * 0.5f + 0.04f;
+                controls.Root.SetPositionAndRotation(
+                    board.Root.position - board.Root.right * half, board.Root.rotation);
+                return;
+            }
+
+            if (paper == null) return;
+            var pt = paper.transform;
+            Vector3 n = pt.TransformDirection(new Vector3(0f, 0f, paper.VisibleFaceLocalZ)).normalized;
+            Vector3 u = pt.up.normalized;
+            Vector3 r = Vector3.Cross(n, u).normalized;
+            Lectern(coachCardTiltDegrees, n, u, out var rot, out var cardUp);
+            // The far side from the coach card, so the two never cover each other.
+            float side = rightHanded ? 1f : -1f;
+            var bottom = pt.position
+                         + r * side * (paper.WidthMeters * 0.5f + paperGapMeters + width * 0.5f)
+                         - u * (paper.HeightMeters * 0.2f) + n * 0.002f;
+            controls.Root.SetPositionAndRotation(bottom + cardUp * (height * 0.5f), rot);
         }
 
         /// <summary>
